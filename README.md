@@ -190,6 +190,60 @@ tier exist for.
 - **A visitor check costs time.** Budgets are in the config example; a call that
   waits is working as designed, not hanging.
 
+## Intended use & responsible usage
+
+Osprey is a personal research tool: one person, one agent, one question at a
+time. It is built to look something up, read a few pages properly, and come back
+with sources — not to be the search backend of an entire company.
+
+**Made for**
+
+- Individual research with a personal AI agent, where a person starts the work.
+- Hands-on exploration: following one result, opening a PDF, checking a claim.
+- Occasional, task-shaped lookups of publicly accessible pages.
+- Seeing how a search actually resolved, down to which link refused to open.
+
+**Not made for**
+
+- Bulk harvesting, crawling whole sites, or building a dataset off its back.
+- Continuous unattended querying: no human, no question, only a loop.
+- Being a guaranteed-uptime search API for a team, a CI job, or a nightly cron.
+- Winning arguments with websites. Osprey reads what is publicly offered.
+
+**What the build does to stay modest**
+
+- Four requests a minute by default, from our own limiter — not Google's.
+- Extra result pages only when a call explicitly asks (`pages`), one page at a
+  time, five at most.
+- A warm browser profile (the same visitor coming back), never a proxy fleet.
+- Results cached for 15 minutes, so a repeated question does not become a
+  repeated request.
+- No fallback provider quietly multiplying traffic behind your back.
+
+**About the visitor checks**
+
+Google occasionally asks a visitor check. Osprey answers it in the same tab,
+locally, and continues the same query: the check is answered, not dodged. If
+Google replies with a plain notice instead — no challenge to solve at all — the
+call says so and backs off. A check that takes a while is the software being
+polite, not stuck.
+
+**What we ask of you**
+
+- Respect the terms of the sites Osprey reads, and of any provider you put in
+  front of it.
+- Keep a person in the loop where it matters: a search result is a lead, not a
+  verdict.
+- Run it with your own profile and your own responsibility, as yourself.
+- If your workload is thousands of queries an hour, use an official API. Osprey is
+  a visitor, not a fleet.
+
+Osprey is independent and unaffiliated with Google. It cannot promise that every
+individual use is permitted by every provider or website — it can only promise to
+ask nicely, read only what it was given, and stop when the answer is "not now".
+
+When in doubt: fewer queries, better questions.
+
 ## Layout
 
 ```
