@@ -1,8 +1,10 @@
 # Upstream provenance and local changes
 
-This repository is a **new project** that vendors one upstream package and
-patches it in place. It is not a GitHub fork: there is no upstream branch to
-merge, no `src/` TypeScript tree, and no separate npm package to install.
+Osprey is a **new project** that vendors one upstream package and patches it in
+place. It is not a GitHub fork: there is no upstream branch to merge, no `src/`
+TypeScript tree, and no separate npm package to install. Credits for the people,
+models and datasets this build relies on are in
+[ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md).
 
 | | |
 |---|---|

@@ -1,118 +1,151 @@
-# surf-mcp
+# Osprey
 
-A Google-only research MCP server that runs a real browser, survives Google's
-CAPTCHA pages by solving them locally for free, and reports what it actually
-read instead of what it hoped to read.
+**Research over Google, at a visitor's pace.**
 
-This is a **new project**, not a fork. It vendors one upstream package
-(`google-surf-mcp` 1.1.8, MIT) under [`third_party/google-surf-mcp`](third_party/google-surf-mcp)
-and patches that build in place. See [UPSTREAM.md](UPSTREAM.md) for the exact
-change inventory and [NOTICE.md](NOTICE.md) for third-party attribution.
+A search-and-read MCP server that opens a real browser session, reads the pages
+it is given, answers the occasional visitor check locally, and reports what it
+actually read instead of what it hoped to read.
 
-## What it is
+> The name: an osprey watches a river, waits, and dives exactly once — where it
+> saw a fish. That is the intended shape of a search call here: look, then read,
+> then stop.
 
-- MCP server over stdio: `search`, `search_parallel`, `scholar_search`,
-  `extract`, `health`, plus the upstream research-memory tools.
-- Every result comes from a real Google SERP in a headed or headless Chromium
-  session that keeps its own profile.
-- Search depth is an explicit per-call parameter (`pages`, 1–5). The agent picks
-  it deliberately; a call never walks extra SERP pages behind the caller's back.
-- `extract` reads a page, returns bounded text, and reports outbound links with
-  anchor text and a link type (repository, pull request, issue, paper,
-  documentation, benchmark, discussion forum).
-- Requirements (`requirements[]` in `search`/`search_parallel`) report per-item
-  evidence and never present an unverified item as answered: a failed or empty
-  retrieval is `degraded`, not silently `missing`.
-- No persistent database is required. Research memory is optional and off unless
+---
+
+## Acknowledgements
+
+Osprey is a new project, but almost none of the hard parts are ours. It stands on
+the work of the people below, and the least we can do is name them at the top of
+the page.
+
+### Software and engines
+
+1. **[HarimxChoi](https://github.com/HarimxChoi) — [Google Surf MCP](https://github.com/HarimxChoi/google-surf-mcp)** (MIT).
+   The engine this project is built on: browser architecture, SERP handling,
+   extraction, auto ontology, the research contract. Vendored at
+   [`third_party/google-surf-mcp`](third_party/google-surf-mcp) and patched in
+   place — see [UPSTREAM.md](UPSTREAM.md) for every change.
+2. **[Vincent Kaufmann](https://github.com/engram-ae) — [NoAPI Google Search MCP](https://github.com/engram-ae/noapi-google-search-mcp)**.
+   The reference that browser-first Google search can be both simple and honest,
+   and the source of several ideas about content handling (media, feeds) that we
+   intend to grow into. Not vendored — credited as design input.
+3. **[YIJUN KIM (cateyelow)](https://github.com/cateyelow) — [reCAPTCHA IA Solver](https://github.com/cateyelow/recaptcha_ia_solver)** (MIT).
+   The 14-class tile classifier that answers image challenges without a network
+   call. The ONNX export ships in this repository and is driven by our own
+   [`captchaClassify.js`](third_party/google-surf-mcp/build/captchaClassify.js).
+4. **[Ultralytics](https://github.com/ultralytics/ultralytics) — YOLO**.
+   The architecture and training toolkit behind that classifier.
+
+### Training data and model provenance
+
+5. **[DannyLuna](https://huggingface.co/DannyLuna) — [recaptcha-57k-images-dataset](https://huggingface.co/datasets/DannyLuna/recaptcha-57k-images-dataset)**.
+   One of the two image sets the classifier learned from.
+6. **[verytuffcat](https://huggingface.co/verytuffcat) — [recaptcha-dataset](https://huggingface.co/datasets/verytuffcat/recaptcha-dataset)**.
+   The second image set.
+7. **Brian (deathlyface) — [recaptcha-dataset](https://github.com/AdityaJain1030/recaptcha-dataset)**.
+   An earlier CAPTCHA image collection, plausibly an ancestor of the verytuffcat
+   set.
+8. **[Google](https://storage.googleapis.com/openimages/web/index.html) — Open Images V7**.
+   The corpus behind the `yolov8x-oiv7` detector the upstream solver uses as a
+   fallback for challenge words outside its 14 classes.
+
+Thank you. What we use, what is vendored, and what is still uncertain (including
+the licensing of the verytuffcat images) is written out in
+[ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md); the file-by-file license record is in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+---
+
+## What Osprey is
+
+- A stdio MCP server exposing `search`, `search_parallel`, `scholar_search`,
+  `extract` and `health`, plus the upstream research-memory tools.
+- A browser client, not an HTTP client. Results come from a real Google results
+  page rendered in Chromium with its own profile.
+- An explicit-depth client: `pages` (1–5) is a per-call parameter the caller
+  chooses. No hidden page walks.
+- A reader that reports its own work: `extract` returns bounded text plus the
+  links it found (anchor text and a link type), and searches mark the URLs they
+  could not resolve instead of counting them as read.
+- A project that needs no database. Research memory is optional and off unless
   configured.
 
-## What it is not
+### How Osprey works with Google
 
-- Not Google-only-by-fallback: there is **no** second search provider wired in.
-  If Google refuses, the call reports that; it does not quietly switch sources.
-- Not an LLM wrapper: no internal model is queried to rank, summarize, or
-  "improve" results. Ranking stays lexical/provider order and is reported as
-  such.
-- Not a crawler: it reads the pages the caller asked for, plus nothing.
+Osprey talks to Google the way an ordinary visitor does: it opens a browser,
+enters a query, reads the results page, and follows the links it was given. There
+is no search API key, no proxy fleet, and no second search engine hiding behind
+the first.
 
-## CAPTCHA solving
+That choice comes with responsibilities, and the build takes them seriously:
 
-Google challenges a fresh profile regularly, so the build solves challenges
-itself while the request is waiting. Tiers, in order, all free:
-
-1. **Stealth + real profile.** A warm session reused across requests; most
-   challenges never appear.
-2. **Local ONNX classifier.** `third_party/google-surf-mcp/build/models/recaptcha_classifier.onnx`
-   (yolov8s-cls, MIT, `cateyelow/recaptcha_ia_solver`, 20.4 MB) classifies the
-   3x3/4x4 image grid into tile classes and clicks the matching cells. CPU-only,
-   no network, no API key. Preprocessing needs `sharp`, which is a normal
-   dependency of the vendored package; if it is missing the tier is skipped
-   instead of hanging.
-3. **Optional LAN vision endpoint.** Any OpenAI-compatible chat endpoint can be
-   given the challenge tiles as a fallback tier.
-4. **Human.** If every free tier fails, a real window stays open and the caller
-   waits (`SURF_CAPTCHA_HUMAN_MS`, default 120 s); the same tab continues once a
-   person clears the challenge. Set `0` to fail fast.
-
-A plain `/sorry` page with no reCAPTCHA widget is reported as a hard block: there
-is nothing to click, so the build backs off instead of waiting for a human that
-cannot help.
-
-## Requirements
-
-- Node.js >= 22.13
-- ~900 MB for the dependency tree, ~150 MB for Chromium, 20 MB for the classifier
-- No API keys, no paid services
+- **One query at a time.** Requests are spaced by our own limiter (four per minute
+  by default). A burst is what makes a polite visitor look like a hurried one.
+- **A warm session, not a new identity per request.** The browser keeps its
+  profile, so a repeated query looks like the same visitor returning, not four
+  strangers arriving together.
+- **Answers, not detours.** When Google asks a visitor check — a checkbox, or an
+  image grid — Osprey answers it in the same tab, locally, and continues the same
+  query. The check is answered rather than avoided.
+- **"Later" is an answer.** A notice page carrying no challenge at all means
+  Google wants a pause. The call reports that plainly instead of retrying until
+  something breaks.
+- **Depth is requested, not assumed.** Extra result pages are read only when the
+  caller asks for them, one page at a time.
+- **The ranking is Google's.** Osprey reads the page it was served; it does not
+  re-rank the results behind the caller's back.
 
 ## Install
 
 ```powershell
-git clone <this repo> surf-mcp
-cd surf-mcp
+git clone <this repo> osprey
+cd osprey
 npm run install-deps          # npm ci --ignore-scripts in third_party (357 pinned packages)
-npm run install-browser       # playwright chromium matching the pinned version
+npm run install-browser       # the Chromium build matching the pinned playwright
 ```
 
-`--ignore-scripts` is required: the upstream package's `prepare` hook runs
-`tsc`, but the published tarball ships only build output and no `src/`. Skipping
-scripts also keeps optional dependencies intact, which `sharp` needs.
+`--ignore-scripts` is required: the upstream package's `prepare` hook runs `tsc`,
+but the published tarball ships build output only and no `src/`. Skipping scripts
+also keeps optional dependencies intact, which `sharp` (classifier
+preprocessing) needs.
 
 If you already have a Chromium/Chrome you trust, skip `install-browser` and set
-`CHROME_PATH` to its executable instead.
+`CHROME_PATH` to that executable.
+
+Disk: ~900 MB for dependencies, ~150 MB for Chromium, 20 MB for the classifier.
+GPU: not needed. API keys: none.
 
 ## Configure
 
 Copy [`config/dsh-profile.example.yml`](config/dsh-profile.example.yml) into your
-host profile and replace the placeholders (`<REPO>`, `<HOME>`, LAN vision host).
-The server is a normal stdio MCP server, so any client that can spawn a process
-works:
+host profile and replace the placeholders. Any MCP client that can spawn a
+process works; the entry point is:
 
 ```powershell
 node third_party/google-surf-mcp/build/cli.js
 ```
 
-The example pins `SURF_LOCALE=en-US` because SERP marker parsing and the
-challenge phrases the solver understands are English-tuned.
+The example pins `SURF_LOCALE=en-US`, because SERP markers and the challenge
+phrases the solver understands are English-tuned.
 
 ## Tests
 
 ```powershell
 npm test              # offline: link typing, research contract, MCP surface
-npm run test:live     # live Google: 3 scenarios, including a real challenge
-npm run test:captcha  # solver on a forced challenge + hard-block detection
+npm run test:live     # live Google: three scenarios, including a real challenge
+npm run test:captcha  # solver on a cold profile, plus forced-challenge behaviour
 ```
 
-The live suites launch a throwaway browser profile, so Google usually challenges
-them on purpose; that is the point: they exercise the solver, not a warm cache.
+The live suites open a throwaway profile, so Google usually challenges them on
+purpose — that is the point: they exercise the visitor check, not a warm cache.
 
-`tests/probe-captcha-solver.mjs` exits `0` when the challenge is cleared and the
-SERP renders, `2` when the page never shows a reCAPTCHA widget at all (an IP-level
-hard block, nothing to solve), and `1` when a challenge was present but stayed
-unsolved. `tests/probe-forced-captcha.mjs` uses the same convention.
+Probe exit codes: `0` cleared, `2` a page with no challenge widget on it at all
+(nothing to solve — a hard block reported as such), `1` a challenge that stayed
+unsolved.
 
 ## Measured results
 
-From a clean checkout of this repository, on 2026-12-06. Offline suites:
+From a clean checkout, on 2026-12-06. Offline suites:
 
 | Check | Result |
 |---|---|
@@ -120,59 +153,60 @@ From a clean checkout of this repository, on 2026-12-06. Offline suites:
 | `tests/test-research-contract.mjs` | 19 passed, 0 failed |
 | `tests/probe-mcp-surface.mjs` | 18 passed, 0 failed |
 
-Live suites, twice on the same machine and IP, differing only in which CAPTCHA
-tiers were enabled:
+Live suites, twice on the same machine and network, differing only in which
+challenge tiers were enabled:
 
 | Tiers enabled | Result |
 |---|---|
-| stealth + local classifier only | `simple` FAIL — challenge not cleared within 170 s / 10 rounds; `deep` passed 8/8 resolved in 33 s; `extract` passed (5 links, 3 documentation). Verdict: 2 passed, 1 failed |
-| + LAN vision tier | `simple` passed: challenge cleared in 76 s / 3 rounds (one round escalated to vision on a 4x4 grid), 4 results, 4/4 resolved, 102 s total; `deep` passed 8/8 resolved in 33 s (page 2 parsed in 11 s); `extract` passed in 2.7 s. Verdict: 3 passed, 0 failed |
+| local classifier only | `simple` FAIL — challenge not cleared within 170 s / 10 rounds; `deep` passed, 8/8 links resolved in 33 s; `extract` passed (5 links, 3 documentation). Verdict: 2 passed, 1 failed |
+| + LAN vision tier | `simple` passed: challenge cleared in 76 s / 3 rounds (one round escalated to vision on a 4x4 grid), 4 results, 4/4 resolved, 102 s total; `deep` passed, 8/8 resolved in 33 s (second page parsed in 11 s); `extract` passed in 2.7 s. Verdict: 3 passed, 0 failed |
 
-The first search of a throwaway profile spends its time in CAPTCHA recovery;
-warm searches and multi-page walks stay in the tens of seconds. The difference
-between the two rows is the honest limit of the offline tier: it clears ordinary
-3x3 challenges unaided (it did so earlier the same day in ~103 s / 6 rounds), but
-a dynamic 4x4 chain can outlast it, which is exactly what the vision tier and the
-human tier exist for.
-
-CAPTCHA probes, same day:
+Challenge probes, same day:
 
 | Check | Result |
 |---|---|
-| `tests/probe-captcha-solver.mjs`, cold profile | challenge served (`a fire hydrant`, 3x3), cleared by the solver, 10 result headings, exit `0`; the classifier did the work, one submit needed a verify retry |
-| `tests/probe-forced-captcha.mjs` | exit `2` — `/sorry` with the "unusual traffic" notice and no reCAPTCHA widget after 12 s, detected as a hard block instead of spinning out the budget |
+| `tests/probe-captcha-solver.mjs`, cold profile | challenge served (`a fire hydrant`, 3x3), cleared locally, 10 result headings, exit `0` |
+| `tests/probe-forced-captcha.mjs` | exit `2` — `/sorry` notice with no challenge widget after 12 s, detected as a hard block instead of spinning out the budget |
+
+The second row above is the honest limit of the offline tier: it clears ordinary
+3x3 challenges unaided (it did that earlier the same day in ~103 s / 6 rounds),
+but a dynamic 4x4 chain can outlast it. That is what the vision tier and the human
+tier exist for.
 
 ## Limits, stated plainly
 
-- **Google only.** There is no fallback provider. If Google hard-blocks your IP
-  (`Our systems have detected unusual traffic`), a call costs one backoff and
-  reports it; a human in a real window is the only cure.
-- **SERP links are session-bound.** Signed `/goto` tokens only resolve inside the
-  same browser context that searched, which is why the cloned-profile pool is off
-  by default. Cross-context link following lands on "Verifying your request".
-- **Quality is Google's quality.** The build does not re-rank results. If a query
-  has bad SERP results, the output has bad results; what it does guarantee is
-  that unresolved links are not counted as resolved ones.
-- **Cache is short on purpose.** Search results are cached 15 minutes (5 minutes
-  when anything in the set failed to resolve), not 24 hours, so a repeated query
-  does not return a stale picture.
-- **Extraction is text extraction.** PDFs land as plain text; Markdown
-  reconstruction can lose complex table layout, so verify values against the
-  plain-text pass if a number matters.
-- **A CAPTCHA is not a failure to report.** Waiting here is the design, not a
-  bug; the budgets are in the config example if you want different ones.
+- **Google only, by choice.** No fallback provider and no proxy pool. If Google is
+  not ready to answer, the call says so.
+- **Result links are session-bound.** Opaque SERP tokens resolve inside the browser
+  context that performed the search; a result set that cannot be resolved is
+  reported as degraded, not as success.
+- **Quality is Google's quality.** If a SERP is weak, the output is weak. What is
+  guaranteed is bookkeeping: an unresolved link is never counted as a read source.
+- **The cache is short on purpose.** 15 minutes for search results, 5 for a
+  degraded set — not 24 hours, so a repeated query does not return a stale picture.
+- **Extraction is text extraction.** PDFs arrive as plain text; Markdown
+  reconstruction can lose complex table layout. Verify exact values against the
+  plain-text pass when a number matters.
+- **A visitor check costs time.** Budgets are in the config example; a call that
+  waits is working as designed, not hanging.
 
 ## Layout
 
 ```
-config/            host configuration example
-tests/             offline + live verification scripts
+ACKNOWLEDGEMENTS.md   who made what, and what is still uncertain
+THIRD_PARTY_NOTICES.md license record for vendored code, model, and data
+UPSTREAM.md           provenance and the exact delta against upstream
+config/               host configuration example
+tests/                offline checks, live probes, challenge probes
 third_party/
-  google-surf-mcp/ vendored upstream build (patched in place, see UPSTREAM.md)
+  google-surf-mcp/    vendored upstream build (patched in place)
 ```
 
 ## License
 
-MIT for this project's own files (see [LICENSE](LICENSE)). The vendored upstream
-is MIT as well; the bundled classifier model and Transformers.js runtime keep
-their own licenses, listed in [NOTICE.md](NOTICE.md).
+MIT for Osprey's own files — see [LICENSE](LICENSE). The vendored upstream is MIT
+too; the bundled classifier and the Transformers.js runtime keep their own
+licenses, recorded in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+Google and reCAPTCHA are trademarks of Google LLC. This project is not affiliated
+with, sponsored by, or endorsed by Google.

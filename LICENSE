@@ -23,11 +23,15 @@ SOFTWARE.
 --------------------------------------------------------------------------
 
 Third-party code, data and models included in this repository keep their own
-licenses; see NOTICE.md and UPSTREAM.md. In short:
+licenses; see THIRD_PARTY_NOTICES.md for the license record and
+ACKNOWLEDGEMENTS.md for credits and open questions. In short:
 
   - third_party/google-surf-mcp/ — MIT, Copyright (c) 2026 harimxchoi
     (original license text: third_party/google-surf-mcp/LICENSE)
   - third_party/google-surf-mcp/vendor/transformers.node.min.mjs — Apache-2.0
     (third_party/google-surf-mcp/vendor/TRANSFORMERS_LICENSE)
   - third_party/google-surf-mcp/build/models/recaptcha_classifier.onnx — MIT,
-    cateyelow/recaptcha_ia_solver
+    cateyelow/recaptcha_ia_solver (trained with Ultralytics YOLO)
+
+Google and reCAPTCHA are trademarks of Google LLC. This project is not
+affiliated with, sponsored by, or endorsed by Google.
