@@ -1,0 +1,534 @@
+import { spawn } from 'node:child_process';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { createConnection } from 'node:net';
+import { dirname, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { ResearchService } from './service.js';
+import { DEFAULT_RESEARCH_QUERY_TIMEOUT_MS } from './limits.js';
+import { queryResponseDeadlineMs, ResearchQueryInterrupted } from './queryControl.js';
+import { embeddedStorageEnvironment } from './resources.js';
+export const RESEARCH_BROKER_PROTOCOL = 1;
+export function researchBrokerTimeoutMs(method, args) {
+    if (['exportVisualization', 'indexProject', 'rebuildDerivedState'].includes(method))
+        return 60 * 60_000;
+    const deadline = method === 'searchBatch' && typeof args[10] === 'number'
+        ? queryResponseDeadlineMs(args[10]) : undefined;
+    // Keep the transport/queue allowance separate from the service execution deadline.
+    return 5 * 60_000 + (deadline ?? 0);
+}
+export const RESEARCH_BROKER_METHODS = new Set([
+    'aggregateAssertions',
+    'capture',
+    'correctAssertion',
+    'createPlan',
+    'createProject',
+    'exportVisualization',
+    'finishExperiment',
+    'forgetAssertion',
+    'forgetProject',
+    'getAssertion',
+    'getCatalogRecord',
+    'getCatalogRecords',
+    'readProjectEvidence',
+    'resolveLiteralAnswer',
+    'getEntity',
+    'getProject',
+    'getProjectSummary',
+    'catalogDiff',
+    'catalogTimeline',
+    'exportCatalogSnapshot',
+    'importCatalogSnapshot',
+    'indexProject',
+    'linkEntity',
+    'listProjects',
+    'materializeCurrentView',
+    'jobStatus',
+    'jobSources',
+    'startProjectOperation',
+    'importRecords',
+    'previewProjectImport',
+    'projectReadiness',
+    'resumeJob',
+    'cancelJob',
+    'cancelQuery',
+    'mergeEntities',
+    'passiveStatus',
+    'prepareRepositoryResults',
+    'probe',
+    'previewForgetAssertion',
+    'previewForgetProject',
+    'rebuildDerivedState',
+    'recordDecision',
+    'recordAssertion',
+    'recordKnowledge',
+    'recordOntologyTerm',
+    'recordSessionIntent',
+    'requestDrain',
+    'rerankCandidates',
+    'researchSearchContext',
+    'restoreAssertion',
+    'restoreProject',
+    'search',
+    'searchBatch',
+    'searchGrouped',
+    'searchFamilies',
+    'splitEntity',
+    'startExperiment',
+    'projectContext',
+    'queryStatus',
+    'updateProjectContext',
+    'updateProjectProfile',
+    'verifyCatalogRecord',
+    'waitForJob',
+    'writeCatalogRecord',
+]);
+export const RESEARCH_BROKER_READ_METHODS = new Set([
+    'projectReadiness',
+    'previewProjectImport',
+    'jobSources',
+    'aggregateAssertions',
+    'getAssertion',
+    'getCatalogRecord',
+    'getCatalogRecords',
+    'readProjectEvidence',
+    'resolveLiteralAnswer',
+    'getEntity',
+    'getProject',
+    'getProjectSummary',
+    'catalogDiff',
+    'catalogTimeline',
+    'linkEntity',
+    'listProjects',
+    'jobStatus',
+    'queryStatus',
+    'passiveStatus',
+    'probe',
+    'rerankCandidates',
+    'researchSearchContext',
+    'search',
+    'searchBatch',
+    'searchGrouped',
+    'searchFamilies',
+    'projectContext',
+    'verifyCatalogRecord',
+    'waitForJob',
+]);
+export const RESEARCH_BROKER_CONTROL_METHODS = new Set(['cancelJob', 'cancelQuery']);
+const BROKER_UNDEFINED = '__google_surf_broker_undefined__';
+export function encodeResearchBrokerArgs(args) {
+    return args.map((value) => value === undefined ? { [BROKER_UNDEFINED]: true } : value);
+}
+export function decodeResearchBrokerArgs(args) {
+    return args.map((value) => (value && typeof value === 'object'
+        && Object.keys(value).length === 1
+        && value[BROKER_UNDEFINED] === true
+        ? undefined
+        : value));
+}
+function stableConfig(config) {
+    return { ...config, root: resolve(config.root) };
+}
+function isAbortSignal(value) {
+    return !!value && typeof value === 'object'
+        && 'aborted' in value && typeof value.addEventListener === 'function';
+}
+export function researchBrokerConfigHash(config) {
+    const stable = stableConfig(config);
+    return createHash('sha256').update(JSON.stringify({
+        enabled: stable.enabled,
+        root: stable.root,
+        endpoint: stable.endpoint ?? '',
+        databaseNamespace: stable.databaseNamespace ?? 'google_surf',
+        databaseName: stable.databaseName ?? 'research',
+        vectorModel: stable.vectorModel ?? '',
+        vectorBackend: stable.vectorBackend ?? 'hnsw',
+    })).digest('hex');
+}
+function rootHash(root) {
+    const normalized = process.platform === 'win32' ? resolve(root).toLowerCase() : resolve(root);
+    return createHash('sha256').update(normalized).digest('hex').slice(0, 20);
+}
+export function researchBrokerEndpoint(root) {
+    const name = `google-surf-research-${rootHash(root)}`;
+    if (process.platform === 'win32')
+        return `\\\\.\\pipe\\${name}`;
+    if (process.platform === 'linux')
+        return `\0${name}`;
+    return resolve(tmpdir(), `${name}.sock`);
+}
+export function researchBrokerDirectory(root) {
+    return resolve(root, 'broker');
+}
+export function researchBrokerTokenPath(root) {
+    return resolve(researchBrokerDirectory(root), 'token');
+}
+async function brokerToken(root) {
+    const directory = researchBrokerDirectory(root);
+    const path = researchBrokerTokenPath(root);
+    await mkdir(directory, { recursive: true });
+    for (let attempt = 0; attempt < 20; attempt++) {
+        try {
+            const existing = (await readFile(path, 'utf8')).trim();
+            if (/^[a-f0-9]{64}$/.test(existing))
+                return existing;
+        }
+        catch (error) {
+            if (error.code !== 'ENOENT')
+                throw error;
+        }
+        try {
+            const value = randomBytes(32).toString('hex');
+            await writeFile(path, value, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
+            return value;
+        }
+        catch (error) {
+            if (error.code !== 'EEXIST')
+                throw error;
+        }
+        await new Promise((resolveDelay) => setTimeout(resolveDelay, 25));
+    }
+    throw new Error('research broker token is unavailable');
+}
+function defaultBrokerProcessPath() {
+    const sibling = fileURLToPath(new URL('./brokerProcess.js', import.meta.url));
+    if (existsSync(sibling))
+        return sibling;
+    return resolve(dirname(fileURLToPath(import.meta.url)), '../../build/research/brokerProcess.js');
+}
+function connectSocket(endpoint, timeoutMs) {
+    return new Promise((resolveSocket, reject) => {
+        const socket = createConnection(endpoint);
+        const timer = setTimeout(() => {
+            socket.destroy();
+            reject(new Error('research broker connection timed out'));
+        }, timeoutMs);
+        const connected = () => {
+            clearTimeout(timer);
+            socket.off('error', failed);
+            resolveSocket(socket);
+        };
+        const failed = (error) => {
+            clearTimeout(timer);
+            socket.off('connect', connected);
+            socket.destroy();
+            reject(error);
+        };
+        socket.once('connect', connected);
+        socket.once('error', failed);
+    });
+}
+class ResearchBrokerClient {
+    config;
+    processPath;
+    socket;
+    connecting;
+    buffer = '';
+    pending = new Map();
+    currentStatus;
+    lastStatusObservedAt = null;
+    closed = false;
+    constructor(config, processPath) {
+        this.config = config;
+        this.processPath = processPath;
+        this.currentStatus = {
+            enabled: config.enabled,
+            state: 'broker_disconnected',
+            root: config.root,
+            vector: config.vectorModel === '' ? 'off' : 'on',
+            external_sync: 'off',
+            database_open: false,
+            background_jobs: 0,
+            active_background_jobs: 0,
+            queued_background_jobs: 0,
+            repository_jobs: 0,
+            scheduled_graph_jobs: 0,
+            drain_requested: false,
+            graph_projection_cache: 0,
+            graph_artifact_cache: 0,
+            graph_cache_bytes: 0,
+        };
+    }
+    status() {
+        return this.currentStatus;
+    }
+    async peekStatus() {
+        if (this.closed)
+            throw new Error('research broker client closed');
+        let observationError;
+        if ((!this.socket || this.socket.destroyed) && !this.connecting) {
+            try {
+                const socket = await connectSocket(researchBrokerEndpoint(this.config.root), 250);
+                if (this.closed || this.connecting || (this.socket && !this.socket.destroyed))
+                    socket.destroy();
+                else
+                    this.attach(socket);
+            }
+            catch { }
+        }
+        if (this.socket && !this.socket.destroyed) {
+            try {
+                return await this.call('passiveStatus', [], undefined, false);
+            }
+            catch (error) {
+                observationError = (error instanceof Error ? error.message : String(error)).slice(0, 200);
+            }
+        }
+        return { ...this.currentStatus, passive: true, observed_at: new Date().toISOString(),
+            cached_status: true, broker_observation: 'not_connected',
+            last_status_observed_at: this.lastStatusObservedAt,
+            capabilities: { passive_health_opens_database: false },
+            ...(observationError ? { observation_error: observationError } : {}) };
+    }
+    async close() {
+        this.closed = true;
+        this.socket?.destroy();
+        this.socket = undefined;
+        this.rejectPending(new Error('research broker client closed'));
+        this.currentStatus = { ...this.currentStatus, state: 'broker_disconnected' };
+    }
+    async call(method, args, signal, startIfNeeded = true) {
+        if (!RESEARCH_BROKER_METHODS.has(method))
+            throw new Error(`unsupported research broker method: ${method}`);
+        if (signal?.aborted)
+            throw new Error('research search cancelled');
+        const token = startIfNeeded ? await brokerToken(this.config.root)
+            : (await readFile(researchBrokerTokenPath(this.config.root), 'utf8')).trim();
+        if (startIfNeeded)
+            await this.ensureConnected();
+        const socket = this.socket;
+        if (!socket || socket.destroyed)
+            throw new Error('research broker disconnected');
+        const id = randomUUID();
+        const request = {
+            protocol: RESEARCH_BROKER_PROTOCOL,
+            configHash: researchBrokerConfigHash(this.config),
+            token,
+            id,
+            method,
+            args: encodeResearchBrokerArgs(args),
+        };
+        const timeoutMs = startIfNeeded ? researchBrokerTimeoutMs(method, args) : 1_000;
+        return await new Promise((resolveCall, reject) => {
+            const timer = setTimeout(() => {
+                const pending = this.pending.get(id);
+                if (!pending)
+                    return;
+                this.pending.delete(id);
+                pending.cleanup?.();
+                this.cancel(id, token);
+                pending.reject(new Error(`research broker method timed out: ${method}`));
+            }, timeoutMs);
+            const aborted = () => {
+                const pending = this.pending.get(id);
+                if (!pending)
+                    return;
+                clearTimeout(pending.timer);
+                this.pending.delete(id);
+                pending.cleanup?.();
+                this.cancel(id, token);
+                pending.reject(new Error('research search cancelled'));
+            };
+            this.pending.set(id, {
+                resolve: resolveCall,
+                reject,
+                timer,
+                ...(signal ? { cleanup: () => signal.removeEventListener('abort', aborted) } : {}),
+            });
+            signal?.addEventListener('abort', aborted, { once: true });
+            if (signal?.aborted)
+                aborted();
+            if (!this.pending.has(id))
+                return;
+            socket.write(`${JSON.stringify(request)}\n`, (error) => {
+                if (!error)
+                    return;
+                const pending = this.pending.get(id);
+                if (!pending)
+                    return;
+                clearTimeout(pending.timer);
+                this.pending.delete(id);
+                pending.cleanup?.();
+                pending.reject(error);
+            });
+        });
+    }
+    cancel(requestId, token) {
+        const socket = this.socket;
+        if (!socket || socket.destroyed)
+            return;
+        const request = {
+            protocol: RESEARCH_BROKER_PROTOCOL,
+            configHash: researchBrokerConfigHash(this.config),
+            token,
+            id: randomUUID(),
+            method: '$cancel',
+            args: [requestId],
+        };
+        socket.write(`${JSON.stringify(request)}\n`);
+    }
+    async ensureConnected() {
+        if (this.closed)
+            throw new Error('research broker client closed');
+        if (this.socket && !this.socket.destroyed)
+            return;
+        if (!this.connecting) {
+            this.connecting = this.connectOrStart().finally(() => {
+                this.connecting = undefined;
+            });
+        }
+        await this.connecting;
+    }
+    async connectOrStart() {
+        const endpoint = researchBrokerEndpoint(this.config.root);
+        try {
+            this.attach(await connectSocket(endpoint, 250));
+            return;
+        }
+        catch { }
+        this.spawnBroker();
+        let lastError;
+        for (let attempt = 0; attempt < 100; attempt++) {
+            await new Promise((resolveDelay) => setTimeout(resolveDelay, 100));
+            try {
+                this.attach(await connectSocket(endpoint, 250));
+                return;
+            }
+            catch (error) {
+                lastError = error;
+            }
+        }
+        throw new Error(`research broker did not start: ${lastError instanceof Error ? lastError.message : String(lastError)}`);
+    }
+    spawnBroker() {
+        const encoded = Buffer.from(JSON.stringify(this.config)).toString('base64url');
+        const child = spawn(process.execPath, [this.processPath], {
+            detached: true,
+            windowsHide: true,
+            stdio: 'ignore',
+            env: {
+                ...process.env,
+                SURF_PROCESS_CLASS: 'research-broker',
+                SURF_PARENT_PID: String(process.pid),
+                SURF_RESEARCH_BROKER_CONFIG: encoded,
+            },
+        });
+        child.once('error', () => { });
+        child.unref();
+    }
+    attach(socket) {
+        this.socket = socket;
+        this.buffer = '';
+        this.closed = false;
+        this.currentStatus = { ...this.currentStatus, state: 'broker_connected' };
+        socket.setNoDelay(true);
+        socket.on('data', (chunk) => this.read(chunk));
+        socket.on('error', (error) => this.disconnected(socket, error));
+        socket.on('close', () => this.disconnected(socket, new Error('research broker disconnected')));
+    }
+    read(chunk) {
+        this.buffer += chunk.toString('utf8');
+        if (this.buffer.length > 64 * 1024 * 1024) {
+            this.socket?.destroy(new Error('research broker response exceeded 64 MiB'));
+            return;
+        }
+        for (;;) {
+            const newline = this.buffer.indexOf('\n');
+            if (newline < 0)
+                return;
+            const line = this.buffer.slice(0, newline);
+            this.buffer = this.buffer.slice(newline + 1);
+            if (!line)
+                continue;
+            let response;
+            try {
+                response = JSON.parse(line);
+            }
+            catch {
+                this.socket?.destroy(new Error('invalid research broker response'));
+                return;
+            }
+            if (response.status) {
+                this.currentStatus = response.status;
+                this.lastStatusObservedAt = new Date().toISOString();
+            }
+            const pending = this.pending.get(response.id);
+            if (!pending)
+                continue;
+            clearTimeout(pending.timer);
+            this.pending.delete(response.id);
+            pending.cleanup?.();
+            if (response.ok)
+                pending.resolve(response.result);
+            else
+                pending.reject(response.query_error
+                    ? new ResearchQueryInterrupted(response.query_error.reason, response.query_error.request_id, response.query_error.phase)
+                    : new Error(response.error ?? 'research broker request failed'));
+        }
+    }
+    disconnected(socket, error) {
+        if (this.socket !== socket)
+            return;
+        this.socket = undefined;
+        this.currentStatus = { ...this.currentStatus, state: 'broker_disconnected' };
+        this.rejectPending(error);
+    }
+    rejectPending(error) {
+        for (const pending of this.pending.values()) {
+            clearTimeout(pending.timer);
+            pending.cleanup?.();
+            pending.reject(error);
+        }
+        this.pending.clear();
+    }
+}
+export function createSharedResearchService(options, clientOptions = {}) {
+    if (!options.enabled || options.embeddingProvider || options.repositoryClient) {
+        return new ResearchService(options);
+    }
+    const config = stableConfig({
+        enabled: options.enabled,
+        root: options.root,
+        endpoint: options.endpoint,
+        databaseNamespace: options.databaseNamespace,
+        databaseName: options.databaseName,
+        vectorModel: options.vectorModel,
+        vectorLowMemory: options.vectorLowMemory,
+        vectorThreads: options.vectorThreads,
+        vectorBatchSize: options.vectorBatchSize,
+        storageEnvironment: embeddedStorageEnvironment(),
+        vectorBackend: options.vectorBackend,
+        repositoryAuto: options.repositoryAuto,
+        repositoryMaxSourceBytes: options.repositoryMaxSourceBytes,
+        repositoryMaxSourceFiles: options.repositoryMaxSourceFiles,
+        graphCacheMaxBytes: options.graphCacheMaxBytes,
+        queryTimeoutMs: options.queryTimeoutMs ?? DEFAULT_RESEARCH_QUERY_TIMEOUT_MS,
+        idleMs: clientOptions.idleMs ?? 60_000,
+        readConcurrency: clientOptions.readConcurrency ?? 4,
+        workerSoftMemoryBytes: clientOptions.workerSoftMemoryBytes,
+    });
+    const client = new ResearchBrokerClient(config, clientOptions.processPath ?? defaultBrokerProcessPath());
+    const target = {
+        status: () => client.status(),
+        peekStatus: async () => await client.peekStatus(),
+        close: async () => await client.close(),
+    };
+    return new Proxy(target, {
+        get(value, property, receiver) {
+            if (Reflect.has(value, property))
+                return Reflect.get(value, property, receiver);
+            if (typeof property !== 'string' || !RESEARCH_BROKER_METHODS.has(property))
+                return undefined;
+            return async (...args) => {
+                const forwarded = [...args];
+                const signalIndex = forwarded.findIndex(isAbortSignal);
+                const signal = signalIndex >= 0 ? forwarded[signalIndex] : undefined;
+                if (signalIndex >= 0)
+                    forwarded[signalIndex] = undefined;
+                return await client.call(property, forwarded, signal);
+            };
+        },
+    });
+}

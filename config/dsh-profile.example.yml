@@ -1,0 +1,72 @@
+# Example host configuration for this build (DeepSeek Harness profile patch).
+# Copy into your profile's patch layer and replace every <PLACEHOLDER>.
+#
+#   <REPO>  absolute path of this repository, forward slashes
+#   <HOME>  a writable home directory; the browser profile and debug artifacts live here
+#
+# Only SERP language is pinned. Everything else has a working default.
+- id: mcp-manager
+  config:
+    servers:
+      google-surf:
+        enabled: true
+        transport: stdio
+        command: 'node'
+        args:
+          - '<REPO>/third_party/google-surf-mcp/build/cli.js'
+        cwd: '<HOME>'
+        startupTimeoutMs: 30000
+        # A live request may sit through its own CAPTCHA recovery before it
+        # searches. Give the host budget room for solver time + search + link
+        # resolution so it does not cut the call mid-recovery.
+        toolCallTimeoutMs: 320000
+        env:
+          SURF_PROFILE_ROOT: '<HOME>/.dsh/google-surf-profile'
+          # Google only. No fallback provider is configured on purpose.
+          SURF_SEARCH_PROVIDER: 'browser'
+          SURF_SCHOLAR_PROVIDER: 'browser'
+          # Marker parsing and the challenge phrases the solver understands are
+          # English-tuned, so the SERP language is pinned.
+          SURF_LOCALE: 'en-US'
+
+          # --- free CAPTCHA solving -------------------------------------------
+          # Cascade: stealth -> local ONNX classifier -> human. Remove the three
+          # VISION_* variables to run stealth + classifier only, which needs no
+          # network at all.
+          SURF_CAPTCHA_AUTO: 'on'
+          SURF_CAPTCHA_CLASSIFY: 'on'
+          SURF_CAPTCHA_MIN_CONF: '0.5'
+          # The image-grid tier is optional: point it at any OpenAI-compatible
+          # vision endpoint on your LAN. Omit it to stay fully offline.
+          SURF_CAPTCHA_VISION_URL: 'http://<LAN_HOST>:11435/v1/chat/completions'
+          SURF_CAPTCHA_VISION_MODEL: '<VISION_MODEL>'
+          SURF_CAPTCHA_VISION_KEY: 'local'
+          SURF_CAPTCHA_VISION_TIMEOUT_MS: '12000'
+          # Third tier: keep a real window open for a person, then continue in
+          # the same tab. Set 0 to fail fast instead of waiting.
+          SURF_CAPTCHA_HEADLESS: 'off'
+          SURF_CAPTCHA_TIMEOUT_MS: '80000'
+          SURF_CAPTCHA_HUMAN_MS: '120000'
+          SURF_CAPTCHA_DEBUG_DIR: '<HOME>/.dsh/google-surf-captcha-debug'
+
+          # --- search behaviour ----------------------------------------------
+          # Signed Google SERP links are session-bound opaque tokens. The
+          # single-profile context resolves them; the cloned-profile pool does
+          # not, so it stays off.
+          SURF_USE_POOL: 'false'
+          # Keep a warm session alive between requests: a warm profile is
+          # challenged less often than a freshly launched one.
+          SURF_IDLE_CLOSE_MS: '45000'
+          SURF_NAV_TIMEOUT_MS: '24000'
+          # Our own politeness limiter, not Google's.
+          SURF_RATE_LIMIT_PER_MIN: '4'
+          # A degraded result set (unresolved links) is cached for 5 minutes;
+          # everything else 15 minutes instead of the 24 h default.
+          SURF_CACHE_TTL_SEARCH_MS: '900000'
+          SURF_TELEMETRY: 'false'
+
+          # Set when a transparent proxy maps public hosts into a private
+          # address range (fake-IP), otherwise extraction refuses those URLs.
+          # SURF_ALLOW_PRIVATE: 'true'
+          # Set only if playwright's own chromium cannot be installed.
+          # CHROME_PATH: '<PATH_TO_CHROME_OR_CHROMIUM_EXE>'

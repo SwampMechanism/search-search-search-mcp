@@ -1,0 +1,87 @@
+# Upstream provenance and local changes
+
+This repository is a **new project** that vendors one upstream package and
+patches it in place. It is not a GitHub fork: there is no upstream branch to
+merge, no `src/` TypeScript tree, and no separate npm package to install.
+
+| | |
+|---|---|
+| Vendored package | `google-surf-mcp` |
+| Upstream version | `1.1.8` (npm tarball `google-surf-mcp-1.1.8.tgz`, published build output) |
+| Upstream repository | https://github.com/HarimxChoi/google-surf-mcp |
+| Upstream license | MIT (`third_party/google-surf-mcp/LICENSE`) |
+| Vendored location | `third_party/google-surf-mcp/` |
+| Patching model | prebuilt `build/*.js` patched as text, in place |
+
+The vendored tree is byte-identical to the build that was verified live (SHA-256
+of all 121 build files), so what a checkout contains is what actually runs.
+
+## How to reproduce the upstream baseline
+
+```powershell
+mkdir baseline; cd baseline
+npm pack google-surf-mcp@1.1.8
+tar -xzf google-surf-mcp-1.1.8.tgz
+# baseline build: package/build (117 files)
+```
+
+Diffing it against `third_party/google-surf-mcp/build`, after normalizing line
+endings on both sides (`git -c core.autocrlf=false diff --no-index --numstat`),
+gives exactly the table below.
+
+## Delta against upstream 1.1.8
+
+Modified files: **11** — `+911` / `−95` lines, **no upstream file removed**.
+
+| File | + | − | What changed |
+|---|---:|---:|---|
+| `build/search.js` | 439 | 26 | `[notice-unwrap]` redirect-notice unwrapping, `[resolve-poll]` / `[resolve-poll-early]` / `[resolve-timing]` session-bound link resolution, `[verify-fastfail]`, `[resolution-fanout]` bounded resolution parallelism, `[serp-pages]` opt-in multi-page SERP walking, `[meta-accurate]` truthful session token accounting |
+| `build/captchaRecover.js` | 207 | 14 | `[captcha-auto]` solver loop inside the recovery window, `[captcha-human]` third tier, `[captcha-hard-block]` detection, `[captcha-hidden]`, `[captcha-seed-url]`, `[recovery-success]` |
+| `build/agent.js` | 58 | 7 | `[serp-pages]` agent-level depth parameter, `[cross-query-dedupe]`, `[degraded-ttl]`, `[empty-cache]`, `[scholar-empty-cache]` |
+| `build/index.js` | 57 | 11 | `[captcha-wait]`, `[captcha-single-recovery]`, `[link-discovery]` |
+| `build/extract.js` | 38 | 8 | outbound-link extraction (anchor text plus typed link classification) in the PDF and native-browser branches |
+| `build/bootstrap-auto.js` | 34 | 15 | `[bootstrap-captcha]` first-run profile bootstrap |
+| `build/nativeBrowser.js` | 27 | 1 | `[serp-pages]` depth on the native-browser path, shared `canonicalUrl` |
+| `build/browser.js` | 23 | 5 | `[captcha-images]` challenge tile capture, `[consent-locale]` regional consent page |
+| `build/researchRequirements.js` | 17 | 6 | missing-vs-degraded requirement assessment (a failed or empty retrieval is reported as degraded, never silently missing) |
+| `build/parse.js` | 9 | 0 | extra anchor selectors for result-page parsing |
+| `build/nativeBrowserBroker.js` | 2 | 2 | shared `canonicalUrl` |
+
+New files added by this project (**+1021 lines** of JavaScript, plus the model):
+
+| File | Lines | Purpose |
+|---|---:|---|
+| `build/captchaAuto.js` | 613 | free local CAPTCHA solver: challenge detection, tile-grid extraction, cascade over stealth → local classifier → optional LAN vision endpoint → human tier |
+| `build/linkDiscovery.js` | 225 | typed outbound-link discovery used by `extract` |
+| `build/captchaClassify.js` | 183 | ONNX classifier wrapper (3x3 grid → tile classes) |
+| `build/models/recaptcha_classifier.onnx` | 20,402,226 bytes | yolov8s-cls classifier, MIT, `cateyelow/recaptcha_ia_solver` |
+
+## Behavior changes that matter to callers
+
+- **CAPTCHA is solved in-process.** Upstream fails the call with `CaptchaError`;
+  the patched build runs the solver while it waits, and only hands the window to
+  a human when every free tier fails. Third-tier human wait is opt-out
+  (`SURF_CAPTCHA_HUMAN_MS=0`).
+- **Search depth is an explicit parameter.** `pages` (1–5) is chosen per call by
+  the agent; the default remains one SERP page. Depth is never inferred from
+  `limit` behind the caller's back.
+- **Results report what actually resolved.** A link that could not be resolved
+  is marked as such instead of being counted as a resolved source, and caches
+  keep degraded sets for a shorter time.
+- **Extraction returns link discovery.** `extract` reports outbound links with
+  anchor text and a link type (repository, pull request, issue, paper,
+  documentation, benchmark, discussion forum).
+
+## Upgrading upstream
+
+There is no merge path by design, so an upstream bump is a re-patch:
+
+1. `npm pack google-surf-mcp@<next>` and unpack it next to the current tree.
+2. Diff `package/build` against `third_party/google-surf-mcp/build` after line
+   ending normalization; the table above is the complete change inventory.
+3. Re-apply each change to the new build. The `[...]` markers in the table are
+   literal strings in the source and are the fastest way to locate every hunk:
+   `grep -rn '\[serp-pages\]' build`.
+4. Copy the new `package-lock.json`, run `npm run install-deps`, then
+   `npm test`.
+5. Re-verify the CAPTCHA path (`npm run test:captcha`) before trusting the bump.
