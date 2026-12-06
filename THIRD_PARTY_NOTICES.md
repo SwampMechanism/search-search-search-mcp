@@ -5,7 +5,7 @@ Human-readable credits (who made what, and what is still unclear) are in
 [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md). Provenance and the list of local
 changes to vendored code are in [UPSTREAM.md](UPSTREAM.md).
 
-The project itself is **AGPL-3.0-only** — see [LICENSE](LICENSE) for the full text.
+The project itself is **AGPL-3.0-only**. See [LICENSE](LICENSE) for the full text.
 Vendored components keep their own licenses; nothing below is relicensed.
 
 ## Vendored code
@@ -15,7 +15,7 @@ Vendored components keep their own licenses; nothing below is relicensed.
 - Location: `third_party/google-surf-mcp/`
 - Upstream: https://github.com/HarimxChoi/google-surf-mcp
 - Copyright: harimxchoi
-- License: MIT — full text at `third_party/google-surf-mcp/LICENSE`
+- License: MIT, full text at `third_party/google-surf-mcp/LICENSE`
 - Status: **modified** in place. Every change is listed in [UPSTREAM.md](UPSTREAM.md);
   the upstream build is patched as text, so the vendored tree is what actually runs.
 
@@ -23,7 +23,7 @@ Vendored components keep their own licenses; nothing below is relicensed.
 
 - Location: `third_party/google-surf-mcp/vendor/transformers.node.min.mjs`
 - Upstream: https://github.com/huggingface/transformers.js
-- License: Apache-2.0 — full text at
+- License: Apache-2.0, full text at
   `third_party/google-surf-mcp/vendor/TRANSFORMERS_LICENSE`
 - Status: patched by upstream itself (pinned tokenizer discovery for offline
   revision caches). Both SHA-256 fingerprints and the patch notes are in
@@ -38,7 +38,7 @@ Vendored components keep their own licenses; nothing below is relicensed.
 - Upstream project: https://github.com/cateyelow/recaptcha_ia_solver (MIT)
 - Model: fine-tuned `yolov8s-cls`, 14 classes, input `[1,3,128,128]`, ONNX export
 - Training data: merged verytuffcat `recaptcha-dataset` and DannyLuna
-  `recaptcha-57k-images-dataset` (~57k images) — see
+  `recaptcha-57k-images-dataset` (~57k images), see
   [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md) for the caveats
 - Runtime: `onnxruntime-node`, CPU only, no network calls
 - License of the export: **AGPL-3.0**. The exporter's repository is MIT, but the

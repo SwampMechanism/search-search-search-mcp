@@ -33,7 +33,7 @@ gives exactly the table below.
 
 ## Delta against upstream 1.1.8
 
-Modified files: **12** — `+1021` / `−105` lines, **no upstream file removed**.
+Modified files: **12**, `+1021` / `−105` lines, **no upstream file removed**.
 
 | File | + | − | What changed |
 |---|---:|---:|---|

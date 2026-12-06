@@ -15,7 +15,7 @@ short bare answer. Attachments are provided as local files; the agent opens them
 with its own file tools and the bundled Python (`openpyxl`, `pandas`).
 
 Questions run four at a time. The MCP server serialises Google requests through its own
-limiter (4 requests per minute in this run — the current default is ten) and answers visitor
+limiter (4 requests per minute in this run; the current default is ten) and answers visitor
 checks locally, so a full pass takes hours of wall clock rather than minutes. That is
 expected, not a failure mode.
 
@@ -51,10 +51,10 @@ from a public mirror (`cmriat/gaia`), which carries the full 165-row validation 
 official composition (53 level 1, 86 level 2, 26 level 3), and the seven Level 3 attachments from
 another public mirror of the same repository layout (`evatan/GAIA`).
 
-- `fetch_gaia.ps1` — fetches the metadata, writes `gaia-level3.json`, downloads attachments.
-- `validation-rows.json` — cached copy of the 165 validation rows.
-- `gaia-level3.json` — the 26 Level 3 questions with gold answers (grader input).
-- `files/` — the seven attachments (jsonld, zip, three xlsx, csv, jpg).
+- `fetch_gaia.ps1`: fetches the metadata, writes `gaia-level3.json`, downloads attachments.
+- `validation-rows.json`: cached copy of the 165 validation rows.
+- `gaia-level3.json`: the 26 Level 3 questions with gold answers (grader input).
+- `files/`: the seven attachments (jsonld, zip, three xlsx, csv, jpg).
 
 ## Grading
 
