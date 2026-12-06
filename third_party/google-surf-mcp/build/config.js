@@ -93,6 +93,10 @@ export function loadConfig(env = process.env) {
         cacheTtlSearchMs: parseInt0(env.SURF_CACHE_TTL_SEARCH_MS, 24 * 60 * 60_000, 0, 7 * 24 * 60 * 60_000),
         cacheMaxEntries: parseInt0(env.SURF_CACHE_MAX_ENTRIES, 1000, 10, 100_000),
         rateLimitPerMin: parseInt0(env.SURF_RATE_LIMIT_PER_MIN, 10, 1, 600),
+        // [rate-wait] Upstream rejected an over-budget call after 5 s, which costs
+        // the caller the whole tool call even though the same traffic spaced out
+        // is equally polite. The wait budget is configurable; 0 restores reject-only.
+        rateLimitWaitMs: parseInt0(env.SURF_RATE_LIMIT_WAIT_MS, 25_000, 0, 300_000),
         searchProvider: parseProvider(env.SURF_SEARCH_PROVIDER),
         scholarProvider: parseProvider(env.SURF_SCHOLAR_PROVIDER),
         browserEngine: parseBrowserEngine(env.SURF_BROWSER_ENGINE),

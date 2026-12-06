@@ -79,11 +79,12 @@ the first.
 
 That choice comes with responsibilities, and the build takes them seriously:
 
-- **One query at a time.** Requests are spaced by our own limiter (four per minute
-  by default). A burst is what makes a polite visitor look like a hurried one.
+- **Spaced on purpose.** Requests pass our own limiter (ten per minute by default,
+  which is upstream's own ceiling). A burst is what makes a polite visitor look
+  like a hurried one, so an over-budget call waits its turn instead of failing.
 - **A warm session, not a new identity per request.** The browser keeps its
-  profile, so a repeated query looks like the same visitor returning, not four
-  strangers arriving together.
+  profile, so a repeated query looks like the same visitor returning, not a crowd
+  of strangers arriving together.
 - **Answers, not detours.** When Google asks a visitor check — a checkbox, or an
   image grid — Osprey answers it in the same tab, locally, and continues the same
   query. The check is answered rather than avoided.
@@ -201,6 +202,15 @@ Method, caveats and the two misses are in
   plain-text pass when a number matters.
 - **A visitor check costs time.** Budgets are in the config example; a call that
   waits is working as designed, not hanging.
+- **Speed is a dial, not a promise.** `SURF_HUMANLIKE_MODE`,
+  `SURF_RESOLVE_CONCURRENCY`, `SURF_RESOLVE_GATE_MS`, `SURF_RESOLVE_BUDGET_MS`,
+  `SURF_RATE_LIMIT_PER_MIN` and `SURF_RATE_LIMIT_WAIT_MS` set typed-query cadence,
+  link-resolution parallelism, redirect spacing, the time one search may spend
+  resolving, and the limiter budget. The example config carries the measured
+  values; upstream's defaults are more conservative. On the reference machine a
+  search that resolves links measured 8.7–9.3 s at `limit` 5–10 after this work,
+  and a link Google answers with its notice page is reported as deferred rather
+  than waited for.
 
 ## Intended use & responsible usage
 
@@ -224,7 +234,8 @@ with sources — not to be the search backend of an entire company.
 
 **What the build does to stay modest**
 
-- Four requests a minute by default, from our own limiter — not Google's.
+- Ten requests a minute by default, from our own limiter — not Google's. Over
+  budget a call waits for its slot instead of failing.
 - Extra result pages only when a call explicitly asks (`pages`), one page at a
   time, five at most.
 - A warm browser profile (the same visitor coming back), never a proxy fleet.

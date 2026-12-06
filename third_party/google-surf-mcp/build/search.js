@@ -1,8 +1,12 @@
 import { detectBlock, dismissConsent } from './browser.js';
 import { canonicalUrl } from './linkDiscovery.js';
 import { appendFileSync } from 'node:fs';
-function logDebug(message) {
-    const target = process.env.SURF_DEBUG_LOG || 'C:\\Users\\mltv\\Documents\\deepseek-harness\\default-workspace\\surf-debug.log';
+export function logDebug(message) {
+    // [debug-log] The resolver trace is opt-in: without SURF_DEBUG_LOG nothing is
+    // written, so a fresh checkout never creates files behind the user's back.
+    const target = process.env.SURF_DEBUG_LOG?.trim();
+    if (!target)
+        return;
     try {
         appendFileSync(target, `${new Date().toISOString()} ${message}\n`);
     }
@@ -370,10 +374,18 @@ async function ensureUnblocked(page, reason) {
 // Google throttles redirect hits that arrive too close together, answering with a notice
 // page instead of a 302. Space every resolution request out globally, even across parallel
 // search calls, and retry the same token a couple of times before falling back.
+// [resolve-gate] The spacing is the politeness dial for that: 600 ms is the default, a
+// warm session can often take 300 ms hits without provoking the notice page.
+const RESOLVE_GATE_MS = (() => {
+    const raw = Number(process.env.SURF_RESOLVE_GATE_MS);
+    if (!Number.isFinite(raw))
+        return 600;
+    return Math.min(Math.max(Math.round(raw), 0), 5_000);
+})();
 let resolutionGate = Promise.resolve();
 function withResolutionGate(task) {
     const run = resolutionGate.then(task, task);
-    resolutionGate = run.then(() => sleep(600), () => sleep(600));
+    resolutionGate = run.then(() => sleep(RESOLVE_GATE_MS), () => sleep(RESOLVE_GATE_MS));
     return run;
 }
 async function evaluateStrategy(page, strategy, parseMax) {
@@ -403,6 +415,16 @@ async function evaluateStrategy(page, strategy, parseMax) {
     };
 }
 export async function search(page, query, limit = 10, opts = {}) {
+    // [search-timing] A search spends its seconds in a few fixed phases. Each one
+    // is recorded so a slow search can be attributed from the trace instead of
+    // guessed at from wall-clock numbers alone.
+    const phasesStart = Date.now();
+    const phases = [];
+    let phaseFrom = phasesStart;
+    const mark = (name) => {
+        phases.push(`${name}=${Date.now() - phaseFrom}ms`);
+        phaseFrom = Date.now();
+    };
     const url = page.url();
     const onResultsPage = url.includes('/search?');
     const onHome = url === 'https://www.google.com/' ||
@@ -413,6 +435,7 @@ export async function search(page, query, limit = 10, opts = {}) {
     }
     await dismissConsent(page);
     await ensureUnblocked(page, 'home');
+    mark('home');
     const sb = page.locator('textarea[name="q"], input[name="q"]').first();
     await sb.focus({ timeout: 6_000 });
     await sleep(rand(30, 70));
@@ -428,6 +451,7 @@ export async function search(page, query, limit = 10, opts = {}) {
             await page.keyboard.type(ch, { delay: rand(8, 20) });
         }
     }
+    mark('type');
     await sleep(rand(250, 600));
     const beforeUrl = page.url();
     await page.keyboard.press('Enter');
@@ -441,7 +465,9 @@ export async function search(page, query, limit = 10, opts = {}) {
     }
     await page.waitForLoadState('domcontentloaded', { timeout: 5_000 }).catch(() => { });
     await page.waitForSelector('h3, #search, [id="rso"]', { timeout: 8_000 }).catch(() => { });
+    mark('enter');
     await ensureUnblocked(page, 'after-search');
+    mark('serp-ready');
     // [serp-pages] Depth is opt-in: one SERP page holds about ten organic results,
     // so a caller that wants more has to ask for more pages. Every extra page is
     // another request to Google and another chance to meet a challenge, so the
@@ -505,6 +531,7 @@ export async function search(page, query, limit = 10, opts = {}) {
             if (aggregate.results.length >= limit)
                 break;
         }
+        logDebug(`[search-phases] ${phases.join(' ')} parse+resolve=${Date.now() - phaseFrom}ms total=${Date.now() - phasesStart}ms limit=${limit} pages=${maxPages}`);
         return aggregate;
     }
     catch (e) {
@@ -643,6 +670,28 @@ export async function pickAndScoreResults(page, limit, opts = {}) {
     })();
     let nextTarget = 0;
     let resolvedCount = 0;
+    // [resolve-cookies] The cheap fetch path asked Google without the warm profile's
+    // cookies, so every /goto token came back as "verifying your request" and had to
+    // be resolved again by a page navigation. Hand the fetch the same cookie header
+    // and referer the browser would send: a token that answers 302 here costs one
+    // round trip instead of a navigation.
+    const googleCookies = await (async () => {
+        if (browserContext === null)
+            return '';
+        try {
+            const cookies = await browserContext.cookies('https://www.google.com');
+            return cookies.map((cookie) => `${cookie.name}=${cookie.value}`).join('; ');
+        }
+        catch {
+            return '';
+        }
+    })();
+    const googleFetch = (url, opts = {}) => {
+        const headers = { ...(opts.headers ?? {}), referer: 'https://www.google.com/' };
+        if (googleCookies)
+            headers.cookie = googleCookies;
+        return fetch(url, { ...opts, headers });
+    };
     const resolveOne = async (target, tab) => {
         // [resolve-timing] Resolution is the whole cost of a search; keep a per-link
         // duration so the slow path can be attributed instead of guessed at.
@@ -660,7 +709,7 @@ export async function pickAndScoreResults(page, limit, opts = {}) {
         })();
         let outcome = { reason: 'page_required' };
         if (tokenPath !== '/url') {
-            outcome = await withResolutionGate(() => resolveGoogleResult(target.url))
+            outcome = await withResolutionGate(() => resolveGoogleResult(target.url, googleFetch))
                 .catch(() => ({ reason: 'redirect_request_failed' }));
             // [verify-fastfail] A notice page without a redirect target is Google
             // saying "not now, ask the browser". Re-asking over HTTP 0.9 s later
@@ -668,28 +717,58 @@ export async function pickAndScoreResults(page, limit, opts = {}) {
             // anyway, so the retry only adds a second per opaque link.
             if (!outcome.url && outcome.reason !== 'verification_required') {
                 await sleep(900);
-                outcome = await withResolutionGate(() => resolveGoogleResult(target.url))
+                outcome = await withResolutionGate(() => resolveGoogleResult(target.url, googleFetch))
                     .catch(() => ({ reason: 'redirect_request_failed' }));
             }
+            if (outcome.url)
+                outcome.via = 'fetch';
         }
-        if (!outcome.url)
+        if (!outcome.url) {
             outcome = await resolveGoogleResultViaPage(tab, target.url).catch(() => ({ reason: 'page_resolution_failed' }));
-        logDebug(`resolution ${outcome.url ? 'ok' : 'fail'} ${Date.now() - started}ms (${outcome.reason ?? 'page'}) : ${outcome.url || outcome.reason} <- ${target.url}`);
+            if (outcome.url)
+                outcome.via = 'page';
+        }
+        const via = outcome.url ? (outcome.via ?? 'page') : (outcome.reason ?? 'page');
+        logDebug(`resolution ${outcome.url ? 'ok' : 'fail'} ${Date.now() - started}ms (${via}) : ${outcome.url || outcome.reason} <- ${target.url}`);
         return outcome;
     };
+    const resolutionStartedAt = Date.now();
+    // [verify-breaker] Google answers opaque tokens with its "verifying your request"
+    // notice once it starts throttling, and from then on every remaining token of the
+    // same SERP gets the same answer. Paying a page navigation per token only adds
+    // seconds, so three misses in a row stop the fanout and the skipped targets are
+    // reported honestly instead of being asked and lost.
+    // [resolve-budget] The fanout is also capped by wall clock: a session that keeps
+    // meeting the notice page must not turn one search into a twenty-second call, so
+    // whatever is left over is reported as deferred rather than waited for.
+    const VERIFY_STREAK_STOP = 3;
+    const RESOLVE_BUDGET_MS = Math.min(Math.max(Number(process.env.SURF_RESOLVE_BUDGET_MS ?? 20_000) || 20_000, 1_000), 120_000);
+    let verificationStreak = 0;
     const workers = Array.from({ length: Math.min(CONCURRENCY, accepted.length) }, async (_, workerIndex) => {
         let tab = page;
         if (workerIndex > 0 && browserContext !== null)
             tab = await browserContext.newPage().catch(() => page);
         try {
             while (resolvedCount < limit) {
+                if (verificationStreak >= VERIFY_STREAK_STOP)
+                    return;
+                if (Date.now() - resolutionStartedAt >= RESOLVE_BUDGET_MS)
+                    return;
                 const index = nextTarget++;
                 if (index >= accepted.length)
                     return;
                 const outcome = await resolveOne(accepted[index], tab);
                 outcomeById[index] = outcome;
-                if (outcome.url)
+                if (outcome.url) {
                     resolvedCount++;
+                    verificationStreak = 0;
+                }
+                else if ((outcome.reason ?? '') === 'verification_required') {
+                    verificationStreak++;
+                }
+                else {
+                    verificationStreak = 0;
+                }
             }
         }
         finally {
@@ -698,6 +777,12 @@ export async function pickAndScoreResults(page, limit, opts = {}) {
         }
     });
     await Promise.all(workers);
+    const attemptedTargets = outcomeById.filter((outcome) => outcome !== undefined).length;
+    if (attemptedTargets < accepted.length) {
+        const skipped = accepted.length - attemptedTargets;
+        unresolved += skipped;
+        resolutionFailures.set('resolution_deferred', skipped);
+    }
     for (let index = 0; index < accepted.length && results.length < limit; index++) {
         const outcome = outcomeById[index];
         if (outcome === undefined)
@@ -732,6 +817,10 @@ export async function pickAndScoreResults(page, limit, opts = {}) {
             ? `session_bound_redirect_resolved:${count}`
             : `${reason}:${count}`)),
     ];
+    // [resolution-summary] One line per search answers "why was this slow":
+    // how many targets needed a resolution, how many ended up unresolved, and how
+    // long the whole fanout took at the configured concurrency.
+    logDebug(`[resolution-summary] targets=${accepted.length} attempted=${attemptedTargets} resolved=${results.length} unresolved=${unresolved} concurrency=${CONCURRENCY} span=${Date.now() - resolutionStartedAt}ms reasons=${[...resolutionFailures].map(([reason, count]) => `${reason}:${count}`).join(',') || 'none'}`);
     return {
         results,
         dropped: droppedCount,

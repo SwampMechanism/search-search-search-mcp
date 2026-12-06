@@ -54,16 +54,35 @@
           # single-profile context resolves them; the cloned-profile pool does
           # not, so it stays off.
           SURF_USE_POOL: 'false'
+          # Humanlike typing costs ~140 ms per character, i.e. ~6 s for a
+          # 35-character query. 'off' keeps the fast typed loop; upstream defaults
+          # to a humanlike cadence.
+          SURF_HUMANLIKE_MODE: 'off'
           # Keep a warm session alive between requests: a warm profile is
-          # challenged less often than a freshly launched one.
-          SURF_IDLE_CLOSE_MS: '45000'
+          # challenged less often than a freshly launched one, and a closed
+          # browser costs about 1.5 s of launch on the next search.
+          SURF_IDLE_CLOSE_MS: '300000'
           SURF_NAV_TIMEOUT_MS: '24000'
-          # Our own politeness limiter, not Google's.
-          SURF_RATE_LIMIT_PER_MIN: '4'
+          # Link resolution: parallel workers, spacing between redirect hits, and
+          # the wall-clock budget one search may spend on it. Google answers about
+          # four or five signed redirects in a row, then switches to its notice
+          # page; deferred links are reported instead of stretched into a long call.
+          SURF_RESOLVE_CONCURRENCY: '3'
+          SURF_RESOLVE_GATE_MS: '300'
+          SURF_RESOLVE_BUDGET_MS: '7000'
+          # Our own politeness limiter, not Google's. Ten a minute is upstream's
+          # default; an over-budget call waits here instead of failing, which is
+          # the same traffic merely spaced out.
+          SURF_RATE_LIMIT_PER_MIN: '10'
+          SURF_RATE_LIMIT_WAIT_MS: '90000'
           # A degraded result set (unresolved links) is cached for 5 minutes;
           # everything else 15 minutes instead of the 24 h default.
           SURF_CACHE_TTL_SEARCH_MS: '900000'
           SURF_TELEMETRY: 'false'
+          # Opt-in trace: without it nothing is written. The file records per-link
+          # resolution routes, per-search phase timing and the health endpoint's
+          # view of the limiter, which is what makes a slow search debuggable.
+          # SURF_DEBUG_LOG: '<HOME>/google-surf-debug.log'
 
           # Set when a transparent proxy maps public hosts into a private
           # address range (fake-IP), otherwise extraction refuses those URLs.

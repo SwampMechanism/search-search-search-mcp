@@ -4,7 +4,7 @@ import { resolveEndpoints } from './orcarouter/endpoints.js';
 import { getCache } from './cache.js';
 import { RateLimiter, RateLimitedError } from './limiter.js';
 import { HumanlikeBehavior, generateBehaviorParams } from './humanlike.js';
-import { search as legacySearch, CaptchaError } from './search.js';
+import { search as legacySearch, CaptchaError, logDebug } from './search.js';
 import { canonicalUrl } from './linkDiscovery.js';
 import { scholarSearch, ScholarRateLimitError, } from './scholar.js';
 import { SearchApiClient, SearchApiConfigError, SearchApiError, } from './searchApi.js';
@@ -84,7 +84,7 @@ export function initDeps(env = process.env) {
     const cache = getCache(config.cacheRoot, config.cacheMaxEntries);
     // Without this, every process restart repays the captcha that taught us the mode.
     const cascade = createCascadeState(loadCascadeMode(config.cascadeStateFile, 'off'));
-    const limiter = new RateLimiter(config.rateLimitPerMin);
+    const limiter = new RateLimiter(config.rateLimitPerMin, config.rateLimitWaitMs);
     const tel = getTelemetry(config.telemetryRoot, config.telemetryEnabled);
     const healing = getStrategyHealing(config.selfHealingFile, config.selfHealingEnabled, STRATEGIES.map((s) => s.id));
     healing.load().catch(() => { });
@@ -197,6 +197,7 @@ async function runSearchTool(input, deps, options = {}) {
     }
     try {
         await deps.limiter.acquire();
+        const limiterDone = Date.now();
         const outcome = deps.nativeBrowser
             ? await deps.nativeBrowser.search(query, limit, {
                 locale: deps.config.locale,
@@ -205,6 +206,7 @@ async function runSearchTool(input, deps, options = {}) {
             })
             : await executeSeqWithCascade(deps, async (ctx) => {
                 const page = (await ctx.pages())[0] ?? (await ctx.newPage());
+                const ctxDone = Date.now();
                 const humanlike = makeHumanlike(deps);
                 const result = await legacySearch(page, query, limit, {
                     locale: deps.config.locale,
@@ -213,6 +215,10 @@ async function runSearchTool(input, deps, options = {}) {
                     pages,
                 });
                 await humanlike?.simulateBrowsing(page, []).catch(() => { });
+                // [search-timing] Split the tool call into the limiter wait, browser
+                // context acquisition (a cold session pays a launch here) and the
+                // search body, so a slow search is attributable end to end.
+                logDebug(`[search-timing] limiter=${limiterDone - t0}ms ctx=${ctxDone - limiterDone}ms body=${Date.now() - ctxDone}ms limit=${limit}`);
                 return result;
             }, query);
         if (outcome.degraded_reasons?.length) {
@@ -1069,6 +1075,7 @@ export async function healthTool(deps) {
         },
         rateLimiter: {
             perMin: deps.config.rateLimitPerMin,
+            waitMs: deps.config.rateLimitWaitMs,
             recentCount: deps.limiter.recentCount,
             queueSize: deps.limiter.queueSize,
         },

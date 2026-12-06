@@ -33,13 +33,14 @@ gives exactly the table below.
 
 ## Delta against upstream 1.1.8
 
-Modified files: **11** — `+911` / `−95` lines, **no upstream file removed**.
+Modified files: **12** — `+1021` / `−105` lines, **no upstream file removed**.
 
 | File | + | − | What changed |
 |---|---:|---:|---|
-| `build/search.js` | 439 | 26 | `[notice-unwrap]` redirect-notice unwrapping, `[resolve-poll]` / `[resolve-poll-early]` / `[resolve-timing]` session-bound link resolution, `[verify-fastfail]`, `[resolution-fanout]` bounded resolution parallelism, `[serp-pages]` opt-in multi-page SERP walking, `[meta-accurate]` truthful session token accounting |
+| `build/search.js` | 536 | 34 | `[notice-unwrap]` redirect-notice unwrapping, `[resolve-poll]` / `[resolve-poll-early]` / `[resolve-timing]` session-bound link resolution, `[resolve-cookies]` cookie-carrying fetch attempt, `[resolve-gate]` / `[verify-breaker]` / `[resolve-budget]` paced and bounded resolution, `[verify-fastfail]`, `[resolution-fanout]` bounded resolution parallelism, `[resolution-summary]` / `[search-timing]` latency attribution, `[debug-log]` opt-in trace, `[serp-pages]` opt-in multi-page SERP walking, `[meta-accurate]` truthful session token accounting |
 | `build/captchaRecover.js` | 207 | 14 | `[captcha-auto]` solver loop inside the recovery window, `[captcha-human]` third tier, `[captcha-hard-block]` detection, `[captcha-hidden]`, `[captcha-seed-url]`, `[recovery-success]` |
-| `build/agent.js` | 58 | 7 | `[serp-pages]` agent-level depth parameter, `[cross-query-dedupe]`, `[degraded-ttl]`, `[empty-cache]`, `[scholar-empty-cache]` |
+| `build/agent.js` | 67 | 9 | `[serp-pages]` agent-level depth parameter, `[cross-query-dedupe]`, `[degraded-ttl]`, `[empty-cache]`, `[scholar-empty-cache]`, `[search-timing]` phase attribution, limiter wait budget wiring and its `health` field |
+| `build/config.js` | 4 | 0 | `[rate-wait]` configurable limiter wait budget (`SURF_RATE_LIMIT_WAIT_MS`, zero restores reject-only behaviour) |
 | `build/index.js` | 57 | 11 | `[captcha-wait]`, `[captcha-single-recovery]`, `[link-discovery]` |
 | `build/extract.js` | 38 | 8 | outbound-link extraction (anchor text plus typed link classification) in the PDF and native-browser branches |
 | `build/bootstrap-auto.js` | 34 | 15 | `[bootstrap-captcha]` first-run profile bootstrap |

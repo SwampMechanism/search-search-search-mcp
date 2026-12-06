@@ -14,8 +14,9 @@ and return a short bare answer. Attachments are provided as local files; the age
 with its own file tools and the bundled Python (`openpyxl`, `pandas`).
 
 Questions run four at a time. The MCP server serialises Google requests through its own
-limiter (4 requests per minute) and answers visitor checks locally, so a full pass takes hours
-of wall clock rather than minutes. That is expected, not a failure mode.
+limiter (4 requests per minute in this run — the current default is ten) and answers visitor
+checks locally, so a full pass takes hours of wall clock rather than minutes. That is
+expected, not a failure mode.
 
 Nothing about the questions is fed back into the retrieval: the gold answers stay on disk and
 are only used by the grader.
