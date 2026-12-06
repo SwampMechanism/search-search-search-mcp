@@ -8,7 +8,7 @@ and returns the text with the links it resolved.
 ## What it is
 
 - MCP tools: `search`, `search_parallel`, `scholar_search`, `extract`, `health`,
-  plus the upstream research-memory tools.
+  plus two optional project-memory tools.
 - Browser results: a Google results page rendered in Chromium with its own
   persistent profile.
 - Explicit depth: `pages` (1 to 5) is chosen per call, with no hidden page walks.
@@ -17,41 +17,39 @@ and returns the text with the links it resolved.
 - No database and no API key. Research memory is optional and off unless
   configured.
 
+## What the tools do
+
+- `search`: one Google query in a browser tab. Returns ranked results with title,
+  URL and snippet, and a research contract that states what was asked, what was
+  found and what is still missing.
+- `search_parallel`: 2 to 12 independent queries in one call, one result group per
+  query, with the same contract per group.
+- `scholar_search`: Google Scholar metadata for papers: authors, venue, year and
+  citation count, plus a full-text link when one is available.
+- `extract`: reads one URL, returns bounded page text and the outbound links it
+  found, each typed (repository, pull request, paper, documentation and so on), and
+  keeps the capture for follow-up reads through `body_handle` and `exclude_spans`.
+- `health`: server state, including limiter, cache, build id and CAPTCHA cascade
+  counters.
+- `project_memory_search` and `project_memory`: local retrieval over indexed
+  sources with exact, keyword, vector and graph lanes, and the durable records
+  behind them. They never open Google, and both are off unless `SURF_RESEARCH=true`.
+
 ## How it works
 
-It opens a browser, enters a query, reads the results page and follows the links
-it was given. There is no search API key, no proxy fleet and no second search
-engine. Requests pass a local limiter, ten per minute by default, so a burst
+It opens a browser with its own profile, enters a query, reads the results page
+and follows the links it was given. There is no search API key, no proxy fleet and
+no second search engine.
+
+Result links carry session tokens, so they are resolved inside the browser session
+that ran the search; a plain HTTP fetch of the same URL is not guaranteed to work.
+Links that fail to resolve are reported as unresolved and are not counted as read
+sources. Requests pass a local limiter, ten per minute by default, so a burst
 waits instead of failing. Search results are cached for 15 minutes. Ranking is
 Google's, and the server does not re-rank.
 
 If Google asks a visitor check, the call stops and reports it. The CAPTCHA solver
 below is optional.
-
-## The CAPTCHA solver
-
-The repository includes a CAPTCHA solver that answers checkbox and image-grid
-challenges in the same tab. It is disabled by default: a challenged search stops
-and reports the block, and the recovery window goes to a person.
-
-The solver works. The probe behind `npm run test:captcha` clears a real 3x3
-challenge on a cold profile in about 100 seconds, and the GAIA run in Results
-cleared 13 checks. It is a research component for personal use, not the point of
-the product, and it can change between versions.
-
-Enable it with `SURF_CAPTCHA_AUTO=on`. It can then use:
-
-- a bundled 14-class ONNX classifier, offline, no key. On by default when the
-  solver is on (`SURF_CAPTCHA_CLASSIFY=on`).
-- an optional vision endpoint for grids the classifier cannot name
-  (`SURF_CAPTCHA_VISION_URL`, any OpenAI-compatible image model).
-- a person: a headed window with a `SURF_CAPTCHA_HUMAN_MS` budget, which is also
-  the only option when the solver is off.
-
-A notice page with no challenge widget at all is treated as a hard block and
-reported, not waited out. On a headless host set `SURF_CAPTCHA_HEADLESS=on`; a
-challenge then ends the call. The classifier clears ordinary 3x3 grids. A dynamic
-4x4 chain can outlast it and needs the vision endpoint or a person.
 
 ## Install
 
@@ -147,6 +145,31 @@ is what they test.
 - GAIA Level 3, 26 questions: 24 exact matches and 25 by human judgement. Method,
   model settings and caveats are in
   [benchmarks/gaia/README.md](benchmarks/gaia/README.md).
+
+## The CAPTCHA solver
+
+The repository includes a CAPTCHA solver that answers checkbox and image-grid
+challenges in the same tab. It is disabled by default: a challenged search stops
+and reports the block, and the recovery window goes to a person.
+
+The solver works. The probe behind `npm run test:captcha` clears a real 3x3
+challenge on a cold profile in about 100 seconds, and the GAIA run in Results
+cleared 13 checks. It is a research component for personal use, not the point of
+the product, and it can change between versions.
+
+Enable it with `SURF_CAPTCHA_AUTO=on`. It can then use:
+
+- a bundled 14-class ONNX classifier, offline, no key. On by default when the
+  solver is on (`SURF_CAPTCHA_CLASSIFY=on`).
+- an optional vision endpoint for grids the classifier cannot name
+  (`SURF_CAPTCHA_VISION_URL`, any OpenAI-compatible image model).
+- a person: a headed window with a `SURF_CAPTCHA_HUMAN_MS` budget, which is also
+  the only option when the solver is off.
+
+A notice page with no challenge widget at all is treated as a hard block and
+reported, not waited out. On a headless host set `SURF_CAPTCHA_HEADLESS=on`; a
+challenge then ends the call. The classifier clears ordinary 3x3 grids. A dynamic
+4x4 chain can outlast it and needs the vision endpoint or a person.
 
 ## Intended use
 

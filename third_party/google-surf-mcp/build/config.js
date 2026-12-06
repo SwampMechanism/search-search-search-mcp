@@ -106,7 +106,7 @@ export function loadConfig(env = process.env) {
             || undefined,
         extractMaxChars: parseInt0(env.SURF_EXTRACT_MAX_CHARS, 50_000, 200, 50_000),
         extractOcr: documentOcrSettings(env).policy !== 'off',
-        researchEnabled: parseBool(env.SURF_RESEARCH, true),
+        researchEnabled: parseBool(env.SURF_RESEARCH, false), // [research-off] project memory is opt-in
         researchRetrievalMode: parseResearchRetrievalMode(env.SURF_RETRIEVAL_MODE),
         researchRoot: resolve(env.SURF_RESEARCH_ROOT || join(profileRoot, 'research')),
         researchDbEndpoint: parseResearchDbEndpoint(env.SURF_RESEARCH_DB_ENDPOINT),
