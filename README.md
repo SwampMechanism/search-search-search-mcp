@@ -2,149 +2,98 @@
 
 ![tests](https://github.com/SwampMechanism/search-search-search-mcp/actions/workflows/ci.yml/badge.svg)
 
-A stdio MCP server that searches Google in a real browser, reads the pages it finds
-and returns the text with the links it resolved.
+A stdio MCP server for AI agents that searches Google in a real browser, reads the
+pages it finds and returns the text with the links it resolved.
+
+It is not a search index. Google does the indexing; this server does the work that
+comes after a results page: resolving Google's redirect tokens, reading the pages,
+extracting their content and reporting what was actually obtained.
 
 ## What it is
 
-- MCP tools: `search`, `search_parallel`, `scholar_search`, `extract`, `health`,
-  plus two optional project-memory tools.
-- Browser results: a Google results page rendered in Chromium with its own
-  persistent profile.
-- Explicit depth: `pages` (1 to 5) is chosen per call, with no hidden page walks.
-- `extract` returns bounded page text and the outbound links it found, each with a
-  link type.
-- No database and no API key. Research memory is optional and off unless
-  configured.
+- MCP tools: `search`, `search_parallel`, `scholar_search`, `extract`, `health`.
+- A browser client with a persistent profile, not an HTTP client.
+- No API key, no proxy fleet, no second search engine.
+- An optional local project memory, off unless `SURF_RESEARCH=true`.
 
-## What the tools do
+## What it does
 
-- `search`: one Google query in a browser tab. Returns ranked results with title,
-  URL and snippet, and a research contract that states what was asked, what was
-  found and what is still missing.
-- `search_parallel`: 2 to 12 independent queries in one call, one result group per
-  query, with the same contract per group.
-- `scholar_search`: Google Scholar metadata for papers: authors, venue, year and
-  citation count, plus a full-text link when one is available.
-- `extract`: reads one URL, returns bounded page text and the outbound links it
-  found, each typed (repository, pull request, paper, documentation and so on), and
-  keeps the capture for follow-up reads through `body_handle` and `exclude_spans`.
-- `health`: server state, including limiter, cache, build id and CAPTCHA cascade
-  counters.
-- `project_memory_search` and `project_memory`: local retrieval over indexed
-  sources with exact, keyword, vector and graph lanes, and the durable records
-  behind them. They never open Google, and both are off unless `SURF_RESEARCH=true`.
+### Search
 
-## How it works
+- runs the query in Chromium and reads the rendered results page.
+- the SERP parser keeps several candidate selectors, verifies the result block
+  geometrically and records which strategies work. A Google markup change drops one
+  strategy instead of breaking the parse, and `health` shows the win and loss
+  counts per strategy.
+- ad blocks are filtered out of the result set.
+- `pages` (1 to 5) walks further SERP pages only when the call asks, one page at a
+  time, and stops early when the requested number of results is reached. Results
+  repeated across pages are dropped.
+- `search_parallel` runs 2 to 12 independent queries in one call, keeps a separate
+  result group per query and marks a page that already appeared as `duplicate_of`
+  instead of repeating it. Google's original order is preserved.
+- `scholar_search` returns paper metadata: authors, venue, year, citation count and
+  a full-text link when one exists.
 
-It opens a browser with its own profile, enters a query, reads the results page
-and follows the links it was given. There is no search API key, no proxy fleet and
-no second search engine.
+### Link resolution
 
-Result links carry session tokens, so they are resolved inside the browser session
-that ran the search; a plain HTTP fetch of the same URL is not guaranteed to work.
-Links that fail to resolve are reported as unresolved and are not counted as read
-sources. Requests pass a local limiter, ten per minute by default, so a burst
-waits instead of failing. Search results are cached for 15 minutes. Ranking is
-Google's, and the server does not re-rank.
+Google returns `/url` and `/goto` tokens rather than direct addresses.
 
-If Google asks a visitor check, the call stops and reports it. The CAPTCHA solver
-below is optional.
+- tokens are resolved inside the browser session that ran the search, with its
+  cookies, bounded concurrency and a time budget.
+- redirect notice pages are unwrapped to their destination.
+- a verification page stops resolution early instead of spending the whole budget.
+- a link that does not resolve is reported as unresolved, and the totals count only
+  what was actually read.
 
-## Install
+### Reading pages
 
-```powershell
-git clone <this repo> search-search-search-mcp
-cd search-search-search-mcp
-npm run install-deps          # npm ci --ignore-scripts in third_party (deps pinned by package-lock.json)
-npm run install-browser       # the Chromium build matching the pinned playwright
-```
+- `extract` reads one URL: main content through Mozilla Readability, HTML converted
+  to Markdown, and a fallback text extractor when Readability fails.
+- search calls can set `extract_mode` to `none`, `abstract` or `full`, so snippets
+  or page text arrive without a second request. `extract` has matching `metadata`,
+  `abstract` and `full` modes.
+- PDF text, native DOCX, PPTX and HWP reading, image metadata and optional OCR.
+  Bibliographic metadata is merged when a PDF carries it.
+- GitHub repositories are read as README plus sparse code indexing.
+- every capture reports `extraction_quality`, `source_length` and `truncated`, so a
+  stub page is not passed off as a full read.
+- captures are kept for 5 minutes; `body_handle` with `query` and `exclude_spans`
+  reads more of the same capture without another fetch, and `deep_read` raises the
+  capture ceiling for large sources.
 
-`--ignore-scripts` is required: the upstream package's `prepare` hook runs `tsc`,
-but the published tarball ships build output only and no `src/`. Skipping scripts
-also keeps optional dependencies intact, which `sharp` needs for classifier
-preprocessing.
+### Links inside pages
 
-If you already have a Chromium or Chrome you trust, skip `install-browser` and set
-`CHROME_PATH` to that executable. Disk use is about 900 MB for dependencies, 150 MB
-for Chromium and 20 MB for the classifier.
+- a fully read page yields the links inside its content, each with anchor text, a
+  canonical URL and a type: repository, repository file, pull request, issue,
+  paper, documentation, benchmark, dataset, specification, video, discussion forum
+  or article.
+- tracking parameters are stripped, junk hosts and paths are dropped, duplicates
+  are removed, and the result is capped at 20 links per page and 3 per host by
+  default.
+- the agent chooses which links to open. Nothing is followed automatically.
 
-## Configure
+### Reports and caching
 
-This is a plain stdio server. Any client that can spawn a process and pass it
-environment variables can run it. The entry point is:
+- responses carry a research contract that marks each requirement as met, partial or
+  missing, lists evidence candidates and suggests the next action.
+- a failed or empty retrieval is reported as degraded, never as answered.
+- caches: search results for 15 minutes, degraded and empty answers for 5, extraction
+  captures for 5 minutes or 16 MB.
+- the limiter holds traffic at ten requests per minute by default and waits for a
+  slot within its budget instead of failing the call.
+- the debug log attributes time per phase when `SURF_DEBUG_LOG` is set.
 
-```powershell
-node third_party/google-surf-mcp/build/cli.js
-```
+### Diagnostics
 
-[`config/search-search-search.env.example`](config/search-search-search.env.example)
-lists the settings with their defaults and the values measured for this project,
-without assuming any particular host. The server reads the process environment
-only and does not load that file itself, so pass it to your host, point
-`node --env-file=` at it, or export the values. An empty environment runs on the
-defaults. [`config/dsh-profile.example.yml`](config/dsh-profile.example.yml)
-carries the same values in DeepSeek Harness profile shape.
+- `health` reports the limiter, cache contents, selector statistics, browser pool
+  state, CAPTCHA counters and the build identity.
 
-The reference environment pins `SURF_LOCALE=en-US`, because the page markers and
-the solver's challenge wording are English.
+### Project memory (optional)
 
-### Client configurations
-
-Claude Desktop (`claude_desktop_config.json`, forward slashes):
-
-```json
-{
-  "mcpServers": {
-    "search-search-search": {
-      "command": "node",
-      "args": ["<REPO>/third_party/google-surf-mcp/build/cli.js"],
-      "env": {
-        "SURF_PROFILE_ROOT": "<HOME>/search-search-search-profile",
-        "SURF_LOCALE": "en-US"
-      }
-    }
-  }
-}
-```
-
-Generic stdio, the same command any other host would run:
-
-```powershell
-$env:SURF_PROFILE_ROOT='<HOME>/search-search-search-profile'; node third_party/google-surf-mcp/build/cli.js
-```
-
-The key in your client configuration is the name that client shows, so the
-examples use `search-search-search`. The paths stay `google-surf-mcp` because that
-directory is the vendored upstream package this build pins, and the process
-announces itself internally as `google-surf-mcp`.
-
-The tools are `search`, `search_parallel`, `scholar_search`, `extract` and
-`health`.
-
-## Tests
-
-```powershell
-npm test              # offline: link typing, research contract, MCP surface
-npm run test:live     # live Google, including a possible visitor check
-npm run test:captcha  # the solver against a cold profile
-```
-
-`npm test` passes locally with 22, 19 and 18 checks and runs in CI. The live
-probes open a throwaway profile, so Google often challenges them on purpose, which
-is what they test.
-
-## Results
-
-- live run with the solver enabled: visitor check cleared in 76 seconds, 4 results
-  returned, every link resolved. A deep search resolved 8 of 8 links in 33
-  seconds, and `extract` returned 5 typed links in 2.7 seconds.
-- the classifier alone cleared ordinary 3x3 grids in about 100 seconds. It did not
-  clear a dynamic 4x4 chain within one budget; the vision endpoint and a person are
-  the fallbacks.
-- GAIA Level 3, 26 questions: 24 exact matches and 25 by human judgement. Method,
-  model settings and caveats are in
-  [benchmarks/gaia/README.md](benchmarks/gaia/README.md).
+- exact, keyword, vector and graph retrieval over indexed local sources, fused with
+  RRF, plus durable records, snapshots and exports, on an embedded database.
+- off unless `SURF_RESEARCH=true`.
 
 ## The CAPTCHA solver
 
@@ -171,6 +120,91 @@ reported, not waited out. On a headless host set `SURF_CAPTCHA_HEADLESS=on`; a
 challenge then ends the call. The classifier clears ordinary 3x3 grids. A dynamic
 4x4 chain can outlast it and needs the vision endpoint or a person.
 
+## Install
+
+```powershell
+git clone <this repo> search-search-search-mcp
+cd search-search-search-mcp
+npm run install-deps          # npm ci --ignore-scripts in third_party/search-engine (deps pinned by package-lock.json)
+npm run install-browser       # the Chromium build matching the pinned playwright
+```
+
+`--ignore-scripts` is required: the upstream package's `prepare` hook runs `tsc`,
+but the published tarball ships build output only and no `src/`. Skipping scripts
+also keeps optional dependencies intact, which `sharp` needs for classifier
+preprocessing.
+
+If you already have a Chromium or Chrome you trust, skip `install-browser` and set
+`CHROME_PATH` to that executable. Disk use is about 900 MB for dependencies, 150 MB
+for Chromium and 20 MB for the classifier.
+
+## Configure
+
+This is a plain stdio server. Any host that can spawn a process and pass it
+environment variables can run it. The command is:
+
+```powershell
+node third_party/search-engine/build/cli.js
+```
+
+[`config/search-search-search.env.example`](config/search-search-search.env.example)
+lists the settings with their defaults and the values measured for this project,
+without assuming any particular host. The server reads the process environment
+only and does not load that file itself, so pass it to your host, point
+`node --env-file=` at it, or export the values. An empty environment runs on the
+defaults. [`config/dsh-profile.example.yml`](config/dsh-profile.example.yml)
+carries the same values in DeepSeek Harness profile shape.
+
+The reference environment pins `SURF_LOCALE=en-US`, because the page markers and
+the solver's challenge wording are English.
+
+### Host configuration
+
+A host needs the command, a working directory and the environment. The exact
+configuration file depends on the host; this is the common shape:
+
+```json
+{
+  "mcpServers": {
+    "search-search-search": {
+      "command": "node",
+      "args": ["<REPO>/third_party/search-engine/build/cli.js"],
+      "env": {
+        "SURF_PROFILE_ROOT": "<HOME>/search-search-search-profile",
+        "SURF_LOCALE": "en-US"
+      }
+    }
+  }
+}
+```
+
+The key is the name that host will show. The tools are `search`, `search_parallel`,
+`scholar_search`, `extract` and `health`.
+
+## Tests
+
+```powershell
+npm test              # offline: link typing, research contract, MCP surface
+npm run test:live     # live Google, including a possible visitor check
+npm run test:captcha  # the solver against a cold profile
+```
+
+`npm test` passes locally with 22, 19 and 18 checks and runs in CI. The live
+probes open a throwaway profile, so Google often challenges them on purpose, which
+is what they test.
+
+## Results
+
+- live run with the solver enabled: visitor check cleared in 76 seconds, 4 results
+  returned, every link resolved. A deep search resolved 8 of 8 links in 33
+  seconds, and `extract` returned 5 typed links in 2.7 seconds.
+- the classifier alone cleared ordinary 3x3 grids in about 100 seconds. It did not
+  clear a dynamic 4x4 chain within one budget; the vision endpoint and a person are
+  the fallbacks.
+- GAIA Level 3, 26 questions: 24 exact matches and 25 by human judgement. Method,
+  model settings and caveats are in
+  [benchmarks/gaia/README.md](benchmarks/gaia/README.md).
+
 ## Intended use
 
 One person, one agent, one question at a time: look something up, read a few pages,
@@ -180,7 +214,8 @@ Made for:
 
 - individual research with a personal AI agent, where a person starts the work;
 - following a result, opening a PDF, checking a claim;
-- occasional lookups of publicly accessible pages.
+- occasional lookups of publicly accessible pages;
+- following a link found inside a page to its original source.
 
 Not made for:
 
@@ -206,7 +241,7 @@ benchmarks/gaia/      the GAIA Level 3 reproduction: data, harness, graded score
 config/               reference environment, plus one host integration example
 tests/                offline checks, live probes, challenge probes
 third_party/
-  google-surf-mcp/    vendored upstream build (patched in place)
+  search-engine/      vendored upstream build (patched in place)
 ```
 
 ## License
@@ -235,8 +270,8 @@ Almost none of the hard parts are ours. What this build uses is credited below.
 1. **[HarimxChoi](https://github.com/HarimxChoi), [Google Surf MCP](https://github.com/HarimxChoi/google-surf-mcp)** (MIT).
    The engine this project is built on: browser architecture, SERP handling,
    extraction, auto ontology, the research contract. Vendored at
-   [`third_party/google-surf-mcp`](third_party/google-surf-mcp) and patched in
-   place. See [UPSTREAM.md](UPSTREAM.md) for every change.
+   [`third_party/search-engine`](third_party/search-engine) and patched in place.
+   See [UPSTREAM.md](UPSTREAM.md) for every change.
 2. **[Vincent Kaufmann](https://github.com/engram-ae), [NoAPI Google Search MCP](https://github.com/engram-ae/noapi-google-search-mcp)**.
    A reference implementation of browser-first Google search and content tooling
    (page fetching, media and feed handling). Not vendored, credited as design
@@ -244,7 +279,7 @@ Almost none of the hard parts are ours. What this build uses is credited below.
 3. **[YIJUN KIM (cateyelow)](https://github.com/cateyelow), [reCAPTCHA IA Solver](https://github.com/cateyelow/recaptcha_ia_solver)** (MIT).
    The 14-class tile classifier behind the optional solver. The ONNX export ships
    in this repository and is driven by our own
-   [`captchaClassify.js`](third_party/google-surf-mcp/build/captchaClassify.js).
+   [`captchaClassify.js`](third_party/search-engine/build/captchaClassify.js).
    The repository is MIT, and the trained weights follow the terms of the toolkit
    that produced them (next entry).
 4. **[Ultralytics](https://github.com/ultralytics/ultralytics), YOLO** (AGPL-3.0).
@@ -272,10 +307,11 @@ licensing of the verytuffcat images and the two readings of the YOLO terms) is i
 
 ## Upstream provenance
 
-The engine is a vendored, patched build of `google-surf-mcp` 1.1.8 (MIT), not a
-GitHub fork: there is no upstream branch to merge and no `src/` tree. Every
-modified file, with added and removed line counts against the published package,
-is recorded in [UPSTREAM.md](UPSTREAM.md).
+The engine is a vendored, patched build of `google-surf-mcp` 1.1.8 (MIT), kept in
+`third_party/search-engine`. It is not a GitHub fork: there is no upstream branch
+to merge and no `src/` tree. Every modified file, with added and removed line
+counts against the published package, is recorded in [UPSTREAM.md](UPSTREAM.md).
+The server identifies itself as `search-search-search-mcp`.
 
 Google and reCAPTCHA are trademarks of Google LLC. This project is not affiliated
 with, sponsored by, or endorsed by Google.
