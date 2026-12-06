@@ -118,16 +118,23 @@ GPU: not needed. API keys: none.
 
 ## Configure
 
-Copy [`config/dsh-profile.example.yml`](config/dsh-profile.example.yml) into your
-host profile and replace the placeholders. Any MCP client that can spawn a
-process works; the entry point is:
+Osprey is a plain MCP server: any client that can spawn a process and pass it
+environment variables can run it. The entry point is:
 
 ```powershell
 node third_party/google-surf-mcp/build/cli.js
 ```
 
-The example pins `SURF_LOCALE=en-US`, because SERP markers and the challenge
-phrases the solver understands are English-tuned.
+[`config/osprey.env.example`](config/osprey.env.example) lists the settings with
+their defaults and the values measured for this project, without assuming any
+particular host. The server reads the process environment only; it does not load
+that file itself, so pass it to your host, point `node --env-file=` at it, or
+export the values. Nothing is required to start: an empty environment runs on the
+defaults. [`config/dsh-profile.example.yml`](config/dsh-profile.example.yml)
+carries the same values in DeepSeek Harness profile shape, if that is your host.
+
+The reference environment pins `SURF_LOCALE=en-US`, because SERP markers and the
+challenge phrases the solver understands are English-tuned.
 
 ## Tests
 
@@ -200,17 +207,17 @@ Method, caveats and the two misses are in
 - **Extraction is text extraction.** PDFs arrive as plain text; Markdown
   reconstruction can lose complex table layout. Verify exact values against the
   plain-text pass when a number matters.
-- **A visitor check costs time.** Budgets are in the config example; a call that
-  waits is working as designed, not hanging.
+- **A visitor check costs time.** Budgets are in the reference environment; a
+  call that waits is working as designed, not hanging.
 - **Speed is a dial, not a promise.** `SURF_HUMANLIKE_MODE`,
   `SURF_RESOLVE_CONCURRENCY`, `SURF_RESOLVE_GATE_MS`, `SURF_RESOLVE_BUDGET_MS`,
   `SURF_RATE_LIMIT_PER_MIN` and `SURF_RATE_LIMIT_WAIT_MS` set typed-query cadence,
   link-resolution parallelism, redirect spacing, the time one search may spend
-  resolving, and the limiter budget. The example config carries the measured
-  values; upstream's defaults are more conservative. On the reference machine a
-  search that resolves links measured 8.7–9.3 s at `limit` 5–10 after this work,
-  and a link Google answers with its notice page is reported as deferred rather
-  than waited for.
+  resolving, and the limiter budget. The reference environment carries the
+  measured values; upstream's defaults are more conservative. In our runs a
+  search that resolves links took 8.7–9.3 s at `limit` 5–10 after this work, and
+  a link Google answers with its notice page is reported as deferred rather than
+  waited for.
 
 ## Intended use & responsible usage
 
@@ -274,7 +281,7 @@ ACKNOWLEDGEMENTS.md   who made what, and what is still uncertain
 THIRD_PARTY_NOTICES.md license record for vendored code, model, and data
 UPSTREAM.md           provenance and the exact delta against upstream
 benchmarks/gaia/      the GAIA Level 3 reproduction: data, harness, graded score
-config/               host configuration example
+config/               reference environment, plus one host integration example
 tests/                offline checks, live probes, challenge probes
 third_party/
   google-surf-mcp/    vendored upstream build (patched in place)

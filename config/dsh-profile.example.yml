@@ -1,10 +1,14 @@
-# Example host configuration for this build (DeepSeek Harness profile patch).
-# Copy into your profile's patch layer and replace every <PLACEHOLDER>.
+# One host integration, written as a DeepSeek Harness profile-patch fragment.
+#
+# The server itself needs nothing but a process spawn and environment
+# variables; config/osprey.env.example carries the same settings without any
+# host-specific shape. Copy this fragment into a DSH profile's patch layer and
+# replace the placeholders.
 #
 #   <REPO>  absolute path of this repository, forward slashes
-#   <HOME>  a writable home directory; the browser profile and debug artifacts live here
+#   <HOME>  a writable directory for the browser profile and debug artifacts
 #
-# Only SERP language is pinned. Everything else has a working default.
+# Only the SERP language is pinned. Everything else has a working default.
 - id: mcp-manager
   config:
     servers:
@@ -21,7 +25,7 @@
         # resolution so it does not cut the call mid-recovery.
         toolCallTimeoutMs: 320000
         env:
-          SURF_PROFILE_ROOT: '<HOME>/.dsh/google-surf-profile'
+          SURF_PROFILE_ROOT: '<HOME>/google-surf-profile'
           # Google only. No fallback provider is configured on purpose.
           SURF_SEARCH_PROVIDER: 'browser'
           SURF_SCHOLAR_PROVIDER: 'browser'
@@ -29,25 +33,25 @@
           # English-tuned, so the SERP language is pinned.
           SURF_LOCALE: 'en-US'
 
-          # --- free CAPTCHA solving -------------------------------------------
-          # Cascade: stealth -> local ONNX classifier -> human. Remove the three
+          # --- local CAPTCHA solving ------------------------------------------
+          # Cascade: stealth -> bundled ONNX classifier -> human. Remove the four
           # VISION_* variables to run stealth + classifier only, which needs no
           # network at all.
           SURF_CAPTCHA_AUTO: 'on'
           SURF_CAPTCHA_CLASSIFY: 'on'
           SURF_CAPTCHA_MIN_CONF: '0.5'
           # The image-grid tier is optional: point it at any OpenAI-compatible
-          # vision endpoint on your LAN. Omit it to stay fully offline.
-          SURF_CAPTCHA_VISION_URL: 'http://<LAN_HOST>:11435/v1/chat/completions'
-          SURF_CAPTCHA_VISION_MODEL: '<VISION_MODEL>'
-          SURF_CAPTCHA_VISION_KEY: 'local'
+          # vision endpoint you control. Omit it to stay fully offline.
+          SURF_CAPTCHA_VISION_URL: 'http://<LAN_HOST>:<PORT>/v1/chat/completions'
+          SURF_CAPTCHA_VISION_MODEL: '<IMAGE_CAPABLE_MODEL>'
+          SURF_CAPTCHA_VISION_KEY: '<KEY_IF_YOUR_ENDPOINT_WANTS_ONE>'
           SURF_CAPTCHA_VISION_TIMEOUT_MS: '12000'
           # Third tier: keep a real window open for a person, then continue in
           # the same tab. Set 0 to fail fast instead of waiting.
           SURF_CAPTCHA_HEADLESS: 'off'
           SURF_CAPTCHA_TIMEOUT_MS: '80000'
           SURF_CAPTCHA_HUMAN_MS: '120000'
-          SURF_CAPTCHA_DEBUG_DIR: '<HOME>/.dsh/google-surf-captcha-debug'
+          SURF_CAPTCHA_DEBUG_DIR: '<HOME>/google-surf-captcha-debug'
 
           # --- search behaviour ----------------------------------------------
           # Signed Google SERP links are session-bound opaque tokens. The
@@ -84,8 +88,8 @@
           # view of the limiter, which is what makes a slow search debuggable.
           # SURF_DEBUG_LOG: '<HOME>/google-surf-debug.log'
 
-          # Set when a transparent proxy maps public hosts into a private
-          # address range (fake-IP), otherwise extraction refuses those URLs.
+          # Set when a DNS layer or proxy answers public hosts with private
+          # addresses (fake-IP mode), otherwise extraction refuses those URLs.
           # SURF_ALLOW_PRIVATE: 'true'
           # Set only if playwright's own chromium cannot be installed.
-          # CHROME_PATH: '<PATH_TO_CHROME_OR_CHROMIUM_EXE>'
+          # CHROME_PATH: '<PATH_TO_CHROME>'
