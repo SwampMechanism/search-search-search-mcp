@@ -1,15 +1,15 @@
 # Acknowledgements
 
-Osprey exists because of other people's work. This file credits everything the
-project builds on, splits code from data, and records what is still uncertain —
-so nobody has to guess where a file or an idea came from.
+The project exists because of other people's work. This file credits everything
+the project builds on, splits code from data, and records what is still
+uncertain — so nobody has to guess where a file or an idea came from.
 
 If you are one of the maintainers below and something here misrepresents your
 work, open an issue: it will be fixed.
 
 ## Software and engines
 
-| # | Author / project | What Osprey uses | Code in this repo |
+| # | Author / project | What this build uses | Code in this repo |
 |---|---|---|---|
 | 1 | [HarimxChoi](https://github.com/HarimxChoi) — [Google Surf MCP](https://github.com/HarimxChoi/google-surf-mcp) | The search engine core: browser architecture, SERP handling, extraction, auto ontology, research contract. This is the package the build is derived from (MIT). | **Vendored** at `third_party/google-surf-mcp/`, patched in place — see [UPSTREAM.md](UPSTREAM.md) |
 | 2 | [Vincent Kaufmann](https://github.com/engram-ae) — [NoAPI Google Search MCP](https://github.com/engram-ae/noapi-google-search-mcp) | A reference implementation for browser-first Google search and content tooling (page fetching, media and feed handling). Ideas and design pressure, not files. | Not vendored — reference only. If we pull code in later, it arrives with its own license text here |
@@ -53,7 +53,7 @@ These are recorded instead of being smoothed over:
 
 ## Keeping this list honest
 
-This file is meant to grow. If a later version of Osprey vendors another project
+This file is meant to grow. If a later version of this build vendors another project
 or trains on another dataset, the new entry belongs in the same table, with the
 same three facts: what is used, where the license text lives, and whether the
 code or only the idea is in the repository.

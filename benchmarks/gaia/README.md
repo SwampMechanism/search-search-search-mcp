@@ -2,15 +2,16 @@
 
 The upstream README quotes **22/26 (84.62%)** on the public GAIA Level 3 validation set for
 "Google Surf + DeepSeek V4.1 Flash". This directory re-runs that measurement against the
-vendored Osprey build so the number in our README is ours, not inherited.
+vendored build, so the number reported here is ours, not inherited.
 
 ## What runs
 
-Each of the 26 questions is given to its own agent, with the same model route the Osprey
-session itself uses and with the live `google_surf` MCP server as its only web access. The
-agent prompts are identical for every question: research the question, retrieve with
-`mcp__google-surf__search` / `mcp__google-surf__extract`, stop when the answer is defensible,
-and return a short bare answer. Attachments are provided as local files; the agent opens them
+Each of the 26 questions is given to its own agent, with the same model route
+this project's own session uses and with the live `google_surf` MCP server as its
+only web access. The agent prompts are identical for every question: research the
+question, retrieve with `mcp__google-surf__search` /
+`mcp__google-surf__extract`, stop when the answer is defensible, and return a
+short bare answer. Attachments are provided as local files; the agent opens them
 with its own file tools and the bundled Python (`openpyxl`, `pandas`).
 
 Questions run four at a time. The MCP server serialises Google requests through its own

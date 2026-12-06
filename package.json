@@ -1,5 +1,5 @@
 {
-  "name": "osprey-mcp",
+  "name": "search-search-search-mcp",
   "version": "0.1.0",
   "private": true,
   "description": "Research over Google at a visitor's pace: a browser-based MCP server that reads what it was given, answers visitor checks locally, and reports what it actually read",

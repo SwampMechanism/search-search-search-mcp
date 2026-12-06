@@ -1,7 +1,7 @@
 # One host integration, written as a DeepSeek Harness profile-patch fragment.
 #
-# The server itself needs nothing but a process spawn and environment
-# variables; config/osprey.env.example carries the same settings without any
+# The server itself needs nothing but a process spawn and environment variables;
+# config/search-search-search.env.example carries the same settings without any
 # host-specific shape. Copy this fragment into a DSH profile's patch layer and
 # replace the placeholders.
 #

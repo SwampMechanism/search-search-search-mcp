@@ -1,4 +1,4 @@
-# Osprey
+# Search Search Search MCP
 
 **Research over Google, at a visitor's pace.**
 
@@ -6,17 +6,16 @@ A search-and-read MCP server that opens a real browser session, reads the pages
 it is given, answers the occasional visitor check locally, and reports what it
 actually read instead of what it hoped to read.
 
-> The name: an osprey watches a river, waits, and dives exactly once — where it
-> saw a fish. That is the intended shape of a search call here: look, then read,
-> then stop.
+> The name is the method: search, search, search — then read what came back. A
+> call here looks, reads, and stops with sources instead of a pile of links.
 
 ---
 
 ## Acknowledgements
 
-Osprey is a new project, but almost none of the hard parts are ours. It stands on
-the work of the people below, and the least we can do is name them at the top of
-the page.
+The project is new, and almost none of the hard parts are ours. It stands on the
+work of the people below, and the least we can do is name them at the top of the
+page.
 
 ### Software and engines
 
@@ -56,7 +55,7 @@ the licensing of the verytuffcat images) is written out in
 
 ---
 
-## What Osprey is
+## What it is
 
 - A stdio MCP server exposing `search`, `search_parallel`, `scholar_search`,
   `extract` and `health`, plus the upstream research-memory tools.
@@ -70,9 +69,9 @@ the licensing of the verytuffcat images) is written out in
 - A project that needs no database. Research memory is optional and off unless
   configured.
 
-### How Osprey works with Google
+### How it works with Google
 
-Osprey talks to Google the way an ordinary visitor does: it opens a browser,
+It talks to Google the way an ordinary visitor does: it opens a browser,
 enters a query, reads the results page, and follows the links it was given. There
 is no search API key, no proxy fleet, and no second search engine hiding behind
 the first.
@@ -86,21 +85,21 @@ That choice comes with responsibilities, and the build takes them seriously:
   profile, so a repeated query looks like the same visitor returning, not a crowd
   of strangers arriving together.
 - **Answers, not detours.** When Google asks a visitor check — a checkbox, or an
-  image grid — Osprey answers it in the same tab, locally, and continues the same
+  image grid — it answers it in the same tab, locally, and continues the same
   query. The check is answered rather than avoided.
 - **"Later" is an answer.** A notice page carrying no challenge at all means
   Google wants a pause. The call reports that plainly instead of retrying until
   something breaks.
 - **Depth is requested, not assumed.** Extra result pages are read only when the
   caller asks for them, one page at a time.
-- **The ranking is Google's.** Osprey reads the page it was served; it does not
+- **The ranking is Google's.** It reads the page it was served; it does not
   re-rank the results behind the caller's back.
 
 ## Install
 
 ```powershell
-git clone <this repo> osprey
-cd osprey
+git clone <this repo> search-search-search-mcp
+cd search-search-search-mcp
 npm run install-deps          # npm ci --ignore-scripts in third_party (deps pinned by package-lock.json)
 npm run install-browser       # the Chromium build matching the pinned playwright
 ```
@@ -118,20 +117,21 @@ GPU: not needed. API keys: none.
 
 ## Configure
 
-Osprey is a plain MCP server: any client that can spawn a process and pass it
+This is a plain stdio server: any client that can spawn a process and pass it
 environment variables can run it. The entry point is:
 
 ```powershell
 node third_party/google-surf-mcp/build/cli.js
 ```
 
-[`config/osprey.env.example`](config/osprey.env.example) lists the settings with
-their defaults and the values measured for this project, without assuming any
-particular host. The server reads the process environment only; it does not load
-that file itself, so pass it to your host, point `node --env-file=` at it, or
-export the values. Nothing is required to start: an empty environment runs on the
-defaults. [`config/dsh-profile.example.yml`](config/dsh-profile.example.yml)
-carries the same values in DeepSeek Harness profile shape, if that is your host.
+[`config/search-search-search.env.example`](config/search-search-search.env.example)
+lists the settings with their defaults and the values measured for this project,
+without assuming any particular host. The server reads the process environment
+only; it does not load that file itself, so pass it to your host, point
+`node --env-file=` at it, or export the values. Nothing is required to start: an
+empty environment runs on the defaults.
+[`config/dsh-profile.example.yml`](config/dsh-profile.example.yml) carries the
+same values in DeepSeek Harness profile shape, if that is your host.
 
 The reference environment pins `SURF_LOCALE=en-US`, because SERP markers and the
 challenge phrases the solver understands are English-tuned.
@@ -221,9 +221,9 @@ Method, caveats and the two misses are in
 
 ## Intended use & responsible usage
 
-Osprey is a personal research tool: one person, one agent, one question at a
-time. It is built to look something up, read a few pages properly, and come back
-with sources — not to be the search backend of an entire company.
+Search Search Search MCP is a personal research tool: one person, one agent, one
+question at a time. It is built to look something up, read a few pages properly,
+and come back with sources — not to be the search backend of an entire company.
 
 **Made for**
 
@@ -237,7 +237,7 @@ with sources — not to be the search backend of an entire company.
 - Bulk harvesting, crawling whole sites, or building a dataset off its back.
 - Continuous unattended querying: no human, no question, only a loop.
 - Being a guaranteed-uptime search API for a team, a CI job, or a nightly cron.
-- Winning arguments with websites. Osprey reads what is publicly offered.
+- Winning arguments with websites. It reads what is publicly offered.
 
 **What the build does to stay modest**
 
@@ -252,7 +252,7 @@ with sources — not to be the search backend of an entire company.
 
 **About the visitor checks**
 
-Google occasionally asks a visitor check. Osprey answers it in the same tab,
+Google occasionally asks a visitor check. It answers it in the same tab,
 locally, and continues the same query: the check is answered, not dodged. If
 Google replies with a plain notice instead — no challenge to solve at all — the
 call says so and backs off. A check that takes a while is the software being
@@ -260,17 +260,18 @@ polite, not stuck.
 
 **What we ask of you**
 
-- Respect the terms of the sites Osprey reads, and of any provider you put in
+- Respect the terms of the sites it reads, and of any provider you put in
   front of it.
 - Keep a person in the loop where it matters: a search result is a lead, not a
   verdict.
 - Run it with your own profile and your own responsibility, as yourself.
-- If your workload is thousands of queries an hour, use an official API. Osprey is
+- If your workload is thousands of queries an hour, use an official API. This is
   a visitor, not a fleet.
 
-Osprey is independent and unaffiliated with Google. It cannot promise that every
-individual use is permitted by every provider or website — it can only promise to
-ask nicely, read only what it was given, and stop when the answer is "not now".
+Search Search Search MCP is independent and unaffiliated with Google. It cannot
+promise that every individual use is permitted by every provider or website — it
+can only promise to ask nicely, read only what it was given, and stop when the
+answer is "not now".
 
 When in doubt: fewer queries, better questions.
 
@@ -289,7 +290,7 @@ third_party/
 
 ## License
 
-MIT for Osprey's own files — see [LICENSE](LICENSE). The vendored upstream is MIT
+MIT for the project's own files — see [LICENSE](LICENSE). The vendored upstream is MIT
 too; the bundled classifier and the Transformers.js runtime keep their own
 licenses, recorded in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 

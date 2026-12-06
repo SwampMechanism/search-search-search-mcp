@@ -5,7 +5,7 @@ Human-readable credits (who made what, and what is still unclear) are in
 [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md). Provenance and the list of local
 changes to vendored code are in [UPSTREAM.md](UPSTREAM.md).
 
-Osprey itself is MIT — see [LICENSE](LICENSE). Nothing below is relicensed.
+The project itself is MIT — see [LICENSE](LICENSE). Nothing below is relicensed.
 
 ## Vendored code
 
@@ -58,8 +58,8 @@ classifier of image tiles, not a language model.
 
 ## Google
 
-Osprey reads Google's public search pages and the pages those results link to.
-It does not redistribute Google's index: what a client sees is what the page
+This server reads Google's public search pages and the pages those results link
+to. It does not redistribute Google's index: what a client sees is what the page
 itself displayed at read time. Search results and snippets belong to Google and
 to the sites they come from.
 

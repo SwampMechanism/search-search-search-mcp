@@ -1,4 +1,4 @@
-// Grades GAIA Level 3 answers produced by the Osprey run against the gold answers.
+// Grades GAIA Level 3 answers produced by the run in this repository against the gold answers.
 // Usage: node grade.mjs <answers.json> [gold-path]
 // answers.json: { "results": [ { task_id, answer, ... } ] } or a bare array of such objects.
 // Exits 0 and prints a per-question table plus the strict score.
