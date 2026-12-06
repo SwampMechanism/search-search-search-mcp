@@ -24,6 +24,7 @@
     "cordis.patch.yml",
     "locale",
     "icon.svg",
+    "assets",
     "docs/DETAIL.md",
     "README.md",
     "LICENSE",
