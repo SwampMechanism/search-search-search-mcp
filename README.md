@@ -3,19 +3,18 @@
 ![tests](https://github.com/SwampMechanism/search-search-search-mcp/actions/workflows/ci.yml/badge.svg)
 
 A stdio MCP server that searches Google in a real browser, reads the pages it finds
-and returns what it actually got: text, and the links that resolved.
+and returns the text with the links it resolved.
 
 ## What it is
 
-- tools: `search`, `search_parallel`, `scholar_search`, `extract`, `health`, plus
-  the upstream research-memory tools.
-- results come from a Google results page rendered in Chromium with its own
+- MCP tools: `search`, `search_parallel`, `scholar_search`, `extract`, `health`,
+  plus the upstream research-memory tools.
+- Browser results: a Google results page rendered in Chromium with its own
   persistent profile.
-- `pages` (1 to 5) is chosen per call. The server never walks extra pages on its
-  own.
+- Explicit depth: `pages` (1 to 5) is chosen per call, with no hidden page walks.
 - `extract` returns bounded page text and the outbound links it found, each with a
   link type.
-- no database and no API key. Research memory is optional and off unless
+- No database and no API key. Research memory is optional and off unless
   configured.
 
 ## How it works
@@ -24,35 +23,35 @@ It opens a browser, enters a query, reads the results page and follows the links
 it was given. There is no search API key, no proxy fleet and no second search
 engine. Requests pass a local limiter, ten per minute by default, so a burst
 waits instead of failing. Search results are cached for 15 minutes. Ranking is
-Google's; the server does not re-rank.
+Google's, and the server does not re-rank.
 
 If Google asks a visitor check, the call stops and reports it. The CAPTCHA solver
 below is optional.
 
 ## The CAPTCHA solver
 
-The package includes a CAPTCHA solver that answers checkbox and image-grid
-challenges in the same tab. It is disabled by default, and nothing here depends
-on it: with the solver off, a challenged search stops and reports the block.
+The repository includes a CAPTCHA solver that answers checkbox and image-grid
+challenges in the same tab. It is disabled by default: a challenged search stops
+and reports the block, and the recovery window goes to a person.
 
-It works. The probe behind `npm run test:captcha` clears a real 3x3 challenge on
-a cold profile in about 100 seconds, and the GAIA run in Results cleared 13
-checks. It is a research component for personal use, not the point of the
-product, and it can change between versions.
+The solver works. The probe behind `npm run test:captcha` clears a real 3x3
+challenge on a cold profile in about 100 seconds, and the GAIA run in Results
+cleared 13 checks. It is a research component for personal use, not the point of
+the product, and it can change between versions.
 
-What it can use when enabled with `SURF_CAPTCHA_AUTO=on`:
+Enable it with `SURF_CAPTCHA_AUTO=on`. It can then use:
 
-- a bundled 14-class ONNX classifier, offline, no key. It is on by default when
-  the solver is on (`SURF_CAPTCHA_CLASSIFY=on`).
+- a bundled 14-class ONNX classifier, offline, no key. On by default when the
+  solver is on (`SURF_CAPTCHA_CLASSIFY=on`).
 - an optional vision endpoint for grids the classifier cannot name
   (`SURF_CAPTCHA_VISION_URL`, any OpenAI-compatible image model).
-- a person: a headed window with a `SURF_CAPTCHA_HUMAN_MS` budget. This is also
-  the only tier when the solver is off.
+- a person: a headed window with a `SURF_CAPTCHA_HUMAN_MS` budget, which is also
+  the only option when the solver is off.
 
 A notice page with no challenge widget at all is treated as a hard block and
 reported, not waited out. On a headless host set `SURF_CAPTCHA_HEADLESS=on`; a
 challenge then ends the call. The classifier clears ordinary 3x3 grids. A dynamic
-4x4 chain can outlast it and needs the vision tier or a person.
+4x4 chain can outlast it and needs the vision endpoint or a person.
 
 ## Install
 
@@ -69,10 +68,8 @@ also keeps optional dependencies intact, which `sharp` needs for classifier
 preprocessing.
 
 If you already have a Chromium or Chrome you trust, skip `install-browser` and set
-`CHROME_PATH` to that executable.
-
-Disk: about 900 MB for dependencies, 150 MB for Chromium, 20 MB for the classifier.
-GPU: not needed. API keys: none.
+`CHROME_PATH` to that executable. Disk use is about 900 MB for dependencies, 150 MB
+for Chromium and 20 MB for the classifier.
 
 ## Configure
 
@@ -91,8 +88,8 @@ only and does not load that file itself, so pass it to your host, point
 defaults. [`config/dsh-profile.example.yml`](config/dsh-profile.example.yml)
 carries the same values in DeepSeek Harness profile shape.
 
-The reference environment pins `SURF_LOCALE=en-US`, because SERP markers and the
-challenge phrases the solver understands are English-tuned.
+The reference environment pins `SURF_LOCALE=en-US`, because the page markers and
+the solver's challenge wording are English.
 
 ### Client configurations
 
@@ -136,52 +133,44 @@ npm run test:captcha  # the solver against a cold profile
 ```
 
 `npm test` passes locally with 22, 19 and 18 checks and runs in CI. The live
-probes open a throwaway profile, so Google often challenges them on purpose. That
-is what they exercise.
+probes open a throwaway profile, so Google often challenges them on purpose, which
+is what they test.
 
 ## Results
 
-- a live run with the solver enabled cleared a visitor check in 76 seconds, then
-  returned 4 results with all links resolved. A deep search resolved 8 of 8 links
-  in 33 seconds, and `extract` returned 5 typed links in 2.7 seconds.
+- live run with the solver enabled: visitor check cleared in 76 seconds, 4 results
+  returned, every link resolved. A deep search resolved 8 of 8 links in 33
+  seconds, and `extract` returned 5 typed links in 2.7 seconds.
 - the classifier alone cleared ordinary 3x3 grids in about 100 seconds. It did not
-  clear a dynamic 4x4 chain within one budget, which is what the vision tier and
-  the human tier are for.
+  clear a dynamic 4x4 chain within one budget; the vision endpoint and a person are
+  the fallbacks.
 - GAIA Level 3, 26 questions: 24 exact matches and 25 by human judgement. Method,
   model settings and caveats are in
   [benchmarks/gaia/README.md](benchmarks/gaia/README.md).
 
 ## Intended use
 
-One person, one agent, one question at a time. The server is made for personal
-research: look something up, read a few pages, come back with sources.
+One person, one agent, one question at a time: look something up, read a few pages,
+come back with sources.
 
 Made for:
 
 - individual research with a personal AI agent, where a person starts the work;
 - following a result, opening a PDF, checking a claim;
-- occasional lookups of publicly accessible pages;
-- seeing how a search resolved, down to which link refused to open.
+- occasional lookups of publicly accessible pages.
 
 Not made for:
 
 - bulk harvesting or crawling whole sites;
 - unattended loops with no human and no question;
-- being the guaranteed search backend of a team or a nightly cron job.
+- being the guaranteed search backend of a team or a nightly job.
 
-What keeps traffic low: ten requests a minute by default from the local limiter,
-extra result pages only when a call asks (`pages`, one page at a time, five at
-most), one warm browser profile instead of a proxy fleet, a 15 minute cache, and
-no fallback provider.
+The solver stays off unless you enable it. With it on, a challenge is answered in
+the same tab and the query continues; if Google replies with a plain notice, the
+call reports that and stops. That remains a convenience for personal research,
+not a claim about Google's terms.
 
-About the visitor checks: the solver is off unless you enable it. With it on, the
-challenge is answered in the same tab and the query continues; if Google replies
-with a plain notice, the call reports that and stops. The check is Google's
-question, answered rather than argued with, and it remains a convenience for
-personal research, not a claim about Google's terms.
-
-The server is independent and not affiliated with Google. It reads what the
-provider served and reports the result.
+The server is independent and not affiliated with Google.
 
 ## Layout
 
@@ -206,14 +195,13 @@ Copyright (c) 2026 Search Search Search MCP contributors.
 
 Vendored components keep their own licenses and are not relicensed: the upstream
 engine is MIT, the Transformers.js runtime is Apache-2.0, and the bundled
-classifier export comes from an MIT project built with the AGPL-3.0 Ultralytics
-toolkit, which is why this repository takes the stricter AGPL reading instead of
-claiming MIT for the weights. [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
-records each component and its license text.
+classifier is an MIT project's export of weights trained with the AGPL-3.0
+Ultralytics toolkit. That is why this repository is AGPL-3.0-only.
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) records each component.
 
-Running this server for yourself, or for services you do not modify, is
-unaffected by the AGPL network clause. Section 13 applies when a modified version
-is offered as a network service.
+Running the server for yourself, or offering unmodified services, is unaffected by
+the AGPL network clause. Section 13 applies when a modified version is offered as
+a network service.
 
 ## Acknowledgements
 
@@ -234,7 +222,7 @@ Almost none of the hard parts are ours. What this build uses is credited below.
    The 14-class tile classifier behind the optional solver. The ONNX export ships
    in this repository and is driven by our own
    [`captchaClassify.js`](third_party/google-surf-mcp/build/captchaClassify.js).
-   The repository is MIT; the trained weights follow the terms of the toolkit
+   The repository is MIT, and the trained weights follow the terms of the toolkit
    that produced them (next entry).
 4. **[Ultralytics](https://github.com/ultralytics/ultralytics), YOLO** (AGPL-3.0).
    The architecture and training toolkit behind that classifier. Ultralytics
@@ -254,10 +242,10 @@ Almost none of the hard parts are ours. What this build uses is credited below.
    The corpus behind the `yolov8x-oiv7` detector the upstream solver uses as a
    fallback for challenge words outside its 14 classes.
 
-Thank you. What is vendored, what is used, and what is still uncertain (including
-the licensing of the verytuffcat images and the two readings of the YOLO terms)
-is in [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md). The file by file license record
-is in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+What is vendored, what is used and what is still uncertain (including the
+licensing of the verytuffcat images and the two readings of the YOLO terms) is in
+[ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md). The file-by-file license record is in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Upstream provenance
 
