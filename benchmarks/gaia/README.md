@@ -7,10 +7,10 @@ vendored build, so the number reported here is ours, not inherited.
 ## What runs
 
 Each of the 26 questions is given to its own agent, with the same model route
-this project's own session uses and with the live `google_surf` MCP server as its
-only web access. The agent prompts are identical for every question: research the
-question, retrieve with `mcp__google-surf__search` /
-`mcp__google-surf__extract`, stop when the answer is defensible, and return a
+this project's own session uses and with the live MCP server from this repository
+as its only web access. The agent prompts are identical for every question:
+research the question, retrieve with the server's `search` / `extract` tools,
+stop when the answer is defensible, and return a
 short bare answer. Attachments are provided as local files; the agent opens them
 with its own file tools and the bundled Python (`openpyxl`, `pandas`).
 
@@ -33,7 +33,7 @@ Where a value was not recorded for this run, the table says so instead of guessi
 | model deployment | served by the host provider; no local quantization |
 | generation settings | host defaults; temperature and thinking mode were not pinned |
 | system prompt | the per-question prompt quoted above, identical for all 26 questions |
-| MCP server | this repository's build, server id `google_surf`, tools `search` and `extract` only |
+| MCP server | this repository's build, tools `search` and `extract` only |
 | MCP settings | 4 requests/minute limiter, 15-minute search cache, solver enabled for this run |
 | parallelism | four agents at a time, one MCP session per agent |
 | attachments | local files under `benchmarks/gaia/files/` |

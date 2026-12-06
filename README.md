@@ -69,6 +69,11 @@ project that necessarily has opinions about how a challenge should be answered,
 so it stays opt-in. Turn it on when you would rather keep a research session
 moving than wait at a checkbox.
 
+Status: experimental and opt-in. It ships as a research convenience for personal
+use, is disabled unless enabled, and may be changed or withdrawn between
+versions. The search contract does not depend on it: with the solver disabled, a
+search is still a search — it stops at the visitor check and reports it.
+
 The tiers, all local:
 
 | Tier | Setting | What it does |
@@ -130,11 +135,11 @@ Claude Desktop (`claude_desktop_config.json`, forward slashes):
 ```json
 {
   "mcpServers": {
-    "google-surf": {
+    "search-search-search": {
       "command": "node",
       "args": ["<REPO>/third_party/google-surf-mcp/build/cli.js"],
       "env": {
-        "SURF_PROFILE_ROOT": "<HOME>/google-surf-profile",
+        "SURF_PROFILE_ROOT": "<HOME>/search-search-search-profile",
         "SURF_LOCALE": "en-US"
       }
     }
@@ -145,11 +150,17 @@ Claude Desktop (`claude_desktop_config.json`, forward slashes):
 Generic stdio, the same command any other host would run:
 
 ```powershell
-$env:SURF_PROFILE_ROOT='<HOME>/google-surf-profile'; node third_party/google-surf-mcp/build/cli.js
+$env:SURF_PROFILE_ROOT='<HOME>/search-search-search-profile'; node third_party/google-surf-mcp/build/cli.js
 ```
 
-The server speaks JSON-RPC over stdio. Its server id is `google_surf`, and the
-tools are `search`, `search_parallel`, `scholar_search`, `extract` and `health`.
+The key in your client configuration is the name that client shows, so the
+examples use `search-search-search`. The paths stay `google-surf-mcp` because that
+directory is the vendored upstream package this build pins — upstream's own
+identity, kept visible on purpose.
+
+The server speaks JSON-RPC over stdio. The tools are `search`, `search_parallel`,
+`scholar_search`, `extract` and `health`; the process announces itself internally
+as `google-surf-mcp`, the upstream package identity.
 
 ## Tests
 

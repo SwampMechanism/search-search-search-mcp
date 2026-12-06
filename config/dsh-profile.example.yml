@@ -12,7 +12,7 @@
 - id: mcp-manager
   config:
     servers:
-      google-surf:
+      search-search-search:
         enabled: true
         transport: stdio
         command: 'node'
@@ -25,7 +25,7 @@
         # resolution so it does not cut the call mid-recovery.
         toolCallTimeoutMs: 320000
         env:
-          SURF_PROFILE_ROOT: '<HOME>/google-surf-profile'
+          SURF_PROFILE_ROOT: '<HOME>/search-search-search-profile'
           # Google only. No fallback provider is configured on purpose.
           SURF_SEARCH_PROVIDER: 'browser'
           SURF_SCHOLAR_PROVIDER: 'browser'
@@ -55,7 +55,7 @@
           SURF_CAPTCHA_HEADLESS: 'off'
           SURF_CAPTCHA_TIMEOUT_MS: '80000'
           SURF_CAPTCHA_HUMAN_MS: '120000'
-          SURF_CAPTCHA_DEBUG_DIR: '<HOME>/google-surf-captcha-debug'
+          SURF_CAPTCHA_DEBUG_DIR: '<HOME>/search-search-search-captcha-debug'
 
           # --- search behaviour ----------------------------------------------
           # Signed Google SERP links are session-bound opaque tokens. The
@@ -90,7 +90,7 @@
           # Opt-in trace: without it nothing is written. The file records per-link
           # resolution routes, per-search phase timing and the health endpoint's
           # view of the limiter, which is what makes a slow search debuggable.
-          # SURF_DEBUG_LOG: '<HOME>/google-surf-debug.log'
+          # SURF_DEBUG_LOG: '<HOME>/search-search-search-debug.log'
 
           # Set when a DNS layer or proxy answers public hosts with private
           # addresses (fake-IP mode), otherwise extraction refuses those URLs.
