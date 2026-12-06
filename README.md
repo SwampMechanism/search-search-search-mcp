@@ -1,7 +1,5 @@
 # Search Search Search MCP
 
-**Research over Google, at a visitor's pace.**
-
 A search-and-read MCP server that opens a real browser session, reads the pages
 it is given, answers the occasional visitor check locally, and reports what it
 actually read instead of what it hoped to read.
@@ -66,29 +64,27 @@ the licensing of the verytuffcat images) is written out in
 
 ### How it works with Google
 
-It talks to Google the way an ordinary visitor does: it opens a browser,
-enters a query, reads the results page, and follows the links it was given. There
-is no search API key, no proxy fleet, and no second search engine hiding behind
-the first.
+It opens a browser, enters a query, reads the results page, and follows the links
+it was given. There is no search API key, no proxy fleet, and no second search
+engine.
 
-That choice comes with responsibilities, and the build takes them seriously:
+That choice sets the constraints the build follows:
 
 - **Spaced on purpose.** Requests pass our own limiter (ten per minute by default,
-  which is upstream's own ceiling). A burst is what makes a polite visitor look
-  like a hurried one, so an over-budget call waits its turn instead of failing.
-- **A warm session, not a new identity per request.** The browser keeps its
-  profile, so a repeated query looks like the same visitor returning, not a crowd
-  of strangers arriving together.
-- **Answers, not detours.** When Google asks a visitor check — a checkbox, or an
-  image grid — it answers it in the same tab, locally, and continues the same
-  query. The check is answered rather than avoided.
-- **"Later" is an answer.** A notice page carrying no challenge at all means
-  Google wants a pause. The call reports that plainly instead of retrying until
+  which is upstream's own ceiling), so an over-budget call waits its turn instead
+  of failing.
+- **One persistent session.** The browser keeps its profile, so a repeated query
+  arrives with the same cookies and history instead of from a blank session.
+- **Visitor checks are answered.** When Google asks for a checkbox or an image
+  grid, the server solves it in the same tab, locally, and continues the same
+  query.
+- **A notice page ends the call.** A page carrying no challenge at all means
+  Google asked to pause; the call reports that instead of retrying until
   something breaks.
-- **Depth is requested, not assumed.** Extra result pages are read only when the
-  caller asks for them, one page at a time.
+- **Depth is explicit.** Extra result pages are read only when the caller asks
+  for them, one page at a time.
 - **The ranking is Google's.** It reads the page it was served; it does not
-  re-rank the results behind the caller's back.
+  re-rank the results.
 
 ## Install
 
@@ -171,7 +167,7 @@ Challenge probes, same day:
 | `tests/probe-captcha-solver.mjs`, cold profile | challenge served (`a fire hydrant`, 3x3), cleared locally, 10 result headings, exit `0` |
 | `tests/probe-forced-captcha.mjs` | exit `2` — `/sorry` notice with no challenge widget after 12 s, detected as a hard block instead of spinning out the budget |
 
-The second row above is the honest limit of the offline tier: it clears ordinary
+The second row above is the limit of the offline tier: it clears ordinary
 3x3 challenges unaided (it did that earlier the same day in ~103 s / 6 rounds),
 but a dynamic 4x4 chain can outlast it. That is what the vision tier and the human
 tier exist for.
@@ -197,14 +193,14 @@ Method, caveats and the two misses are in
   reported as degraded, not as success.
 - **Quality is Google's quality.** If a SERP is weak, the output is weak. What is
   guaranteed is bookkeeping: an unresolved link is never counted as a read source.
-- **The cache is short on purpose.** 15 minutes for search results, 5 for a
-  degraded set — not 24 hours, so a repeated query does not return a stale picture.
+- **The cache is short.** 15 minutes for search results, 5 for a degraded set —
+  not 24 hours, so a repeated query does not return a stale result.
 - **Extraction is text extraction.** PDFs arrive as plain text; Markdown
   reconstruction can lose complex table layout. Verify exact values against the
   plain-text pass when a number matters.
 - **A visitor check costs time.** Budgets are in the reference environment; a
   call that waits is working as designed, not hanging.
-- **Speed is a dial, not a promise.** `SURF_HUMANLIKE_MODE`,
+- **Speed depends on settings.** `SURF_HUMANLIKE_MODE`,
   `SURF_RESOLVE_CONCURRENCY`, `SURF_RESOLVE_GATE_MS`, `SURF_RESOLVE_BUDGET_MS`,
   `SURF_RATE_LIMIT_PER_MIN` and `SURF_RATE_LIMIT_WAIT_MS` set typed-query cadence,
   link-resolution parallelism, redirect spacing, the time one search may spend
@@ -232,26 +228,24 @@ and come back with sources — not to be the search backend of an entire company
 - Bulk harvesting, crawling whole sites, or building a dataset off its back.
 - Continuous unattended querying: no human, no question, only a loop.
 - Being a guaranteed-uptime search API for a team, a CI job, or a nightly cron.
-- Winning arguments with websites. It reads what is publicly offered.
+- Winning arguments with websites: it reads what the site published.
 
-**What the build does to stay modest**
+**What the build does to keep traffic low**
 
 - Ten requests a minute by default, from our own limiter — not Google's. Over
   budget a call waits for its slot instead of failing.
 - Extra result pages only when a call explicitly asks (`pages`), one page at a
   time, five at most.
-- A warm browser profile (the same visitor coming back), never a proxy fleet.
+- A warm browser profile (the same session reused), never a proxy fleet.
 - Results cached for 15 minutes, so a repeated question does not become a
   repeated request.
-- No fallback provider quietly multiplying traffic behind your back.
+- No fallback provider that multiplies traffic.
 
 **About the visitor checks**
 
-Google occasionally asks a visitor check. It answers it in the same tab,
-locally, and continues the same query: the check is answered, not dodged. If
-Google replies with a plain notice instead — no challenge to solve at all — the
-call says so and backs off. A check that takes a while is the software being
-polite, not stuck.
+Google occasionally asks a visitor check. The server solves it in the same tab,
+locally, and continues the same query. If Google replies with a plain notice
+instead — no challenge to solve at all — the call reports that and stops.
 
 **What we ask of you**
 
@@ -261,14 +255,11 @@ polite, not stuck.
   verdict.
 - Run it with your own profile and your own responsibility, as yourself.
 - If your workload is thousands of queries an hour, use an official API. This is
-  a visitor, not a fleet.
+  one client, not a fleet.
 
 Search Search Search MCP is independent and unaffiliated with Google. It cannot
-promise that every individual use is permitted by every provider or website — it
-can only promise to ask nicely, read only what it was given, and stop when the
-answer is "not now".
-
-When in doubt: fewer queries, better questions.
+promise that every individual use is permitted by every provider or website; it
+reads what that provider served and reports the result honestly.
 
 ## Layout
 
