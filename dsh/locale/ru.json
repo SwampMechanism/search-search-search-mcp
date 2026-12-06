@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Search Search Search MCP",
+    "description": "Поиск в Google через браузер, чтение страниц, поиск ссылок внутри них и отчёт об исследовании, запускается из этого репозитория.",
+    "detail": "docs/DETAIL.md"
+  }
+}

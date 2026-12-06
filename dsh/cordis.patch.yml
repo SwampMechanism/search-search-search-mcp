@@ -1,0 +1,3 @@
+- insert:
+    - id: search-search-search-mcp
+      name: './index.js'

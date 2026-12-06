@@ -1,5 +1,8 @@
 # One host integration, written as a DeepSeek Harness profile-patch fragment.
 #
+# The dsh/ directory packages the same connection as an installable DSH bundle;
+# this fragment is the manual equivalent for a profile that does not install it.
+#
 # The server itself needs nothing but a process spawn and environment variables;
 # config/search-search-search.env.example carries the same settings without any
 # host-specific shape. Copy this fragment into a DSH profile's patch layer and

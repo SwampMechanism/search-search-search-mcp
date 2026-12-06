@@ -181,6 +181,15 @@ configuration file depends on the host; this is the common shape:
 The key is the name that host will show. The tools are `search`, `search_parallel`,
 `scholar_search`, `extract` and `health`.
 
+### DeepSeek Harness
+
+[`dsh/`](dsh) is an installable DSH bundle. It registers the server through the
+profile's MCP manager, derives the command path from its own location, and shows
+up in Plugins with a detail page. Install it from **Plugins** > **Add plugin** or
+with `plugin_manager` `install_bundle` pointed at that directory;
+[`dsh/docs/DETAIL.md`](dsh/docs/DETAIL.md) lists the options and limits. The
+profile fragment above is the manual equivalent.
+
 ## Tests
 
 ```powershell
@@ -239,6 +248,7 @@ THIRD_PARTY_NOTICES.md license record for vendored code, model, and data
 UPSTREAM.md           provenance and the exact delta against upstream
 benchmarks/gaia/      the GAIA Level 3 reproduction: data, harness, graded score
 config/               reference environment, plus one host integration example
+dsh/                  DeepSeek Harness bundle: manifest, icon, detail page
 tests/                offline checks, live probes, challenge probes
 third_party/
   search-engine/      vendored upstream build (patched in place)
