@@ -262,6 +262,7 @@ When in doubt: fewer queries, better questions.
 ACKNOWLEDGEMENTS.md   who made what, and what is still uncertain
 THIRD_PARTY_NOTICES.md license record for vendored code, model, and data
 UPSTREAM.md           provenance and the exact delta against upstream
+benchmarks/gaia/      the GAIA Level 3 reproduction: data, harness, graded score
 config/               host configuration example
 tests/                offline checks, live probes, challenge probes
 third_party/
