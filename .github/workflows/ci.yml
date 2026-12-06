@@ -1,0 +1,31 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  offline-suite:
+    name: offline suite (node 22)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: third_party/google-surf-mcp/package-lock.json
+
+      - name: Install pinned dependencies
+        run: npm run install-deps
+
+      - name: Offline test suite
+        run: npm test

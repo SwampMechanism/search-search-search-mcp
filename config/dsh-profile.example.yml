@@ -33,11 +33,15 @@
           # English-tuned, so the SERP language is pinned.
           SURF_LOCALE: 'en-US'
 
-          # --- local CAPTCHA solving ------------------------------------------
-          # Cascade: stealth -> bundled ONNX classifier -> human. Remove the four
-          # VISION_* variables to run stealth + classifier only, which needs no
-          # network at all.
-          SURF_CAPTCHA_AUTO: 'on'
+          # --- visitor checks -------------------------------------------------
+          # The bundled solver is off by default: a challenged call stops and
+          # reports the block, handing the recovery window to the person at the
+          # screen. Set AUTO to 'on' to answer checkbox and image-grid challenges
+          # locally instead.
+          SURF_CAPTCHA_AUTO: 'off'
+          # Only used with the solver on: stealth -> bundled ONNX classifier ->
+          # human. Remove the four VISION_* variables to run the classifier
+          # only, which needs no network at all.
           SURF_CAPTCHA_CLASSIFY: 'on'
           SURF_CAPTCHA_MIN_CONF: '0.5'
           # The image-grid tier is optional: point it at any OpenAI-compatible
@@ -46,8 +50,8 @@
           SURF_CAPTCHA_VISION_MODEL: '<IMAGE_CAPABLE_MODEL>'
           SURF_CAPTCHA_VISION_KEY: '<KEY_IF_YOUR_ENDPOINT_WANTS_ONE>'
           SURF_CAPTCHA_VISION_TIMEOUT_MS: '12000'
-          # Third tier: keep a real window open for a person, then continue in
-          # the same tab. Set 0 to fail fast instead of waiting.
+          # The human tier: keep a real window open for a person, then continue
+          # in the same tab. Set SURF_CAPTCHA_TIMEOUT_MS=0 to fail fast.
           SURF_CAPTCHA_HEADLESS: 'off'
           SURF_CAPTCHA_TIMEOUT_MS: '80000'
           SURF_CAPTCHA_HUMAN_MS: '120000'

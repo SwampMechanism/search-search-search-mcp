@@ -98,7 +98,7 @@ export async function recoverFromCaptcha(opts = {}) {
     recoveryInFlight = (async () => {
         // [captcha-hidden] auto-solving needs no eyes: keep the recovery window hidden
         const hiddenEnv = (process.env.SURF_CAPTCHA_HEADLESS ?? '').trim().toLowerCase();
-        const autoOff = (process.env.SURF_CAPTCHA_AUTO ?? 'on').trim().toLowerCase() === 'off';
+        const autoOff = !['on', 'true', '1', 'yes'].includes((process.env.SURF_CAPTCHA_AUTO ?? 'off').trim().toLowerCase());
         const hidden = hiddenEnv === '' ? !autoOff : ['on', 'true', '1', 'yes'].includes(hiddenEnv);
         if (mode === 'notify_spawn') {
             const body = hidden
@@ -163,12 +163,12 @@ export async function recoverFromCaptcha(opts = {}) {
                     browsed = false;
                     // [captcha-auto] click the checkbox / solve the grid while waiting
                     const before = await probeState(page);
-                    const stepped = await autoStep(page).catch(() => false);
+                    const stepped = autoOff ? false : await autoStep(page).catch(() => false);
                     const after = await probeState(page);
                     recoveryLog(`blocked url=${u.slice(0, 110)} stepped=${stepped} anchor=${JSON.stringify(before.anchor)} grid=${JSON.stringify(before.grid)}`);
                     // [captcha-direct] The expired-challenge dialog keeps its checkbox
                     // unchecked while autoStep waits for a grid; click it directly.
-                    if (!stepped && after.grid === null && after.anchor !== null && after.anchor.checked !== 'true'
+                    if (!autoOff && !stepped && after.grid === null && after.anchor !== null && after.anchor.checked !== 'true'
                         && Date.now() - lastDirectClick > 2_500) {
                         const anchor = page.frames().find((frame) => /recaptcha\/(?:api2|enterprise)\/anchor/i.test(frame.url()));
                         const checkbox = anchor === undefined ? null : await anchor.$('#recaptcha-anchor').catch(() => null);
