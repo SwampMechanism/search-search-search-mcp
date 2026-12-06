@@ -100,7 +100,7 @@ That choice comes with responsibilities, and the build takes them seriously:
 ```powershell
 git clone <this repo> osprey
 cd osprey
-npm run install-deps          # npm ci --ignore-scripts in third_party (357 pinned packages)
+npm run install-deps          # npm ci --ignore-scripts in third_party (deps pinned by package-lock.json)
 npm run install-browser       # the Chromium build matching the pinned playwright
 ```
 
@@ -179,10 +179,11 @@ The 26 public Level 3 validation questions were re-run against this build, one a
 question with the server as its only web access: **24/26 exact matches (92.31%)**, plus one
 answer that is right in substance and written differently (`100 million` for `100000000`),
 so 25/26 by human judgement. The upstream README quotes 22/26 for the same benchmark and the
-same model. The pass took 376 minutes with four agents in parallel, issued 120 distinct Google
-queries, and cleared 15 visitor checks with no hard block.
+same model. The pass took 376 minutes with four agents in parallel, added 92 distinct Google
+queries to the server's 15-minute cache, and cleared 13 visitor checks with no hard block.
 
-Method, caveats and the two misses are in `benchmarks/gaia/README.md`.
+Method, caveats and the two misses are in
+[benchmarks/gaia/README.md](benchmarks/gaia/README.md).
 
 ## Limits, stated plainly
 

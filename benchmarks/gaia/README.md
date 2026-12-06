@@ -23,8 +23,8 @@ are only used by the grader.
 ## Data
 
 `gaia-benchmark/GAIA` is gated on the Hugging Face Hub, so the validation metadata is pulled
-from a public mirror (`cmriat/gaia`, verified row-for-row against the official 165-row
-validation split: 53 level 1, 86 level 2, 26 level 3) and the seven Level 3 attachments from
+from a public mirror (`cmriat/gaia`), which carries the full 165-row validation split in the
+official composition (53 level 1, 86 level 2, 26 level 3), and the seven Level 3 attachments from
 another public mirror of the same repository layout (`evatan/GAIA`).
 
 - `fetch_gaia.ps1` — fetches the metadata, writes `gaia-level3.json`, downloads attachments.
@@ -44,13 +44,14 @@ node grade.mjs <answers.json>
 ```
 
 `answers.json` is the array the run returns; each entry carries `task_id`, `answer`,
-`confidence`, `search_calls`, `sources` and `notes`.
+`confidence`, `search_calls` and `notes`.
 
 ## Results
 
-Run of 2026-12-06, 26/26 questions answered, 376 minutes of wall clock, four agents at a time,
-120 distinct Google queries and 15 visitor checks cleared by the built-in solver (no hard block
-at any point).
+Run of 2026-12-06, 26/26 questions answered, 376 minutes of wall clock, four agents at a time.
+The pass added 92 distinct queries to the server's 15-minute search cache and cleared 13 visitor
+checks with the built-in solver; the other two checks in the server's lifetime counter had been
+answered earlier the same day by the probe runs (no hard block at any point).
 
 | measure | value |
 | --- | --- |

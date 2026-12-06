@@ -21,8 +21,8 @@ work, open an issue: it will be fixed.
 | # | Author / source | What it contributed |
 |---|---|---|
 | 5 | [DannyLuna](https://huggingface.co/DannyLuna) — [recaptcha-57k-images-dataset](https://huggingface.co/datasets/DannyLuna/recaptcha-57k-images-dataset) | One of the two image sets the classifier was trained on. The dataset card declares `mit`, English, 10K–100K images. |
-| 6 | [verytuffcat](https://huggingface.co/verytuffcat) — [recaptcha-dataset](https://huggingface.co/datasets/verytuffcat/recaptcha-dataset) | The second image set. 1K–10K images, `imagefolder` layout. **No license is declared on the dataset card** at the time of writing. |
-| 7 | Brian (deathlyface) — [recaptcha-dataset](https://github.com/AdityaJain1030/recaptcha-dataset) | An earlier CAPTCHA image collection, plausibly an ancestor of the verytuffcat set. |
+| 6 | [verytuffcat](https://huggingface.co/verytuffcat) — [recaptcha-dataset](https://huggingface.co/datasets/verytuffcat/recaptcha-dataset) | The second image set. 1K–10K images, `imagefolder` layout. Its dataset card declares the license only as `other`, with no license text attached. |
+| 7 | Brian (deathlyface) — [recaptcha-dataset](https://github.com/AdityaJain1030/recaptcha-dataset) | An earlier CAPTCHA image collection. The linked repository states it is forked from deathlyface's original, so Brian's authorship of that collection is documented; whether the verytuffcat set descends from it is not. |
 | 8 | [Google](https://storage.googleapis.com/openimages/web/index.html) — Open Images V7 | The corpus behind the `yolov8x-oiv7` detector the upstream solver uses as a fallback for challenge words outside its 14 classes. |
 
 Upstream states the classifier was trained on the merged verytuffcat and
@@ -35,11 +35,14 @@ These are recorded instead of being smoothed over:
 
 - **Brian → verytuffcat is not documented.** That the earlier `recaptcha-dataset`
   collection is a source for the verytuffcat set is a reasonable inference, not a
-  fact stated by either project.
+  fact stated by either project. The earlier collection's own authorship is
+  documented (the linked fork names deathlyface as its origin), which is why it is
+  credited here.
 - **Image rights are worth a check before redistributing weights.** The images
   are reCAPTCHA challenge tiles; the dataset licenses describe the packaging.
-  DannyLuna's card says `mit`; verytuffcat's card declares no license. If you
-  redistribute the bundled ONNX model, that second silence is the one to look at.
+  DannyLuna's card says `mit`; verytuffcat's card says `other` and nothing more.
+  If you redistribute the bundled ONNX model, that unread second entry is the one
+  to look at.
 - **YOLO licensing.** Ultralytics' toolkit is AGPL-3.0. The classifier weights are
   published through the MIT upstream project, and we ship that export unchanged.
   If you fine-tune the model yourself, the AGPL side of the story becomes yours

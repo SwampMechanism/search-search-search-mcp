@@ -47,7 +47,7 @@ classifier of image tiles, not a language model.
 ## Not vendored
 
 - **npm dependencies.** Restored by `npm run install-deps` from
-  `third_party/google-surf-mcp/package-lock.json` (357 packages). Each package
+  `third_party/google-surf-mcp/package-lock.json` (461 pinned entries). Each package
   carries its own license in its own directory after install.
 - **Ultralytics YOLO.** AGPL-3.0 toolkit that trained the classifier; only the
   trained export ships here.

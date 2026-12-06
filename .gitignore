@@ -15,3 +15,6 @@ third_party/google-surf-mcp/build.backup-*/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Unpacked benchmark attachments (the archives themselves are tracked)
+benchmarks/gaia/files/extract_*/
