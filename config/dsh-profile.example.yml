@@ -17,7 +17,7 @@
         transport: stdio
         command: 'node'
         args:
-          - '<REPO>/third_party/google-surf-mcp/build/cli.js'
+          - '<REPO>/third_party/search-engine/build/cli.js'
         cwd: '<HOME>'
         startupTimeoutMs: 30000
         # A live request may sit through its own CAPTCHA recovery before it

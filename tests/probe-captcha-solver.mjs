@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { join } from 'node:path'
 
 const buildDir = process.env.SURF_BUILD_DIR
-    ?? fileURLToPath(new URL('../third_party/google-surf-mcp/build/', import.meta.url))
+    ?? fileURLToPath(new URL('../third_party/search-engine/build/', import.meta.url))
 const load = async (name) => import(pathToFileURL(join(buildDir, name)).href)
 const { launch, getPage, isBlocked, dismissConsent } = await load('browser.js')
 const { autoStep } = await load('captchaAuto.js')

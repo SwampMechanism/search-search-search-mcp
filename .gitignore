@@ -1,5 +1,5 @@
 # Dependencies of the vendored package (npm ci, see README)
-third_party/google-surf-mcp/node_modules/
+third_party/search-engine/node_modules/
 
 # Probe/test scratch profiles, browser state, screenshots
 .probe-profile/
@@ -7,7 +7,7 @@ captcha-debug/
 *.log
 
 # Build backups made by the installer/upgrader of the upstream package
-third_party/google-surf-mcp/build.backup-*/
+third_party/search-engine/build.backup-*/
 
 # Editor / OS noise
 .vscode/

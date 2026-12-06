@@ -11,8 +11,8 @@ for the people, models and datasets this build relies on are in
 | Vendored package | `google-surf-mcp` |
 | Upstream version | `1.1.8` (npm tarball `google-surf-mcp-1.1.8.tgz`, published build output) |
 | Upstream repository | https://github.com/HarimxChoi/google-surf-mcp |
-| Upstream license | MIT (`third_party/google-surf-mcp/LICENSE`) |
-| Vendored location | `third_party/google-surf-mcp/` |
+| Upstream license | MIT (`third_party/search-engine/LICENSE`) |
+| Vendored location | `third_party/search-engine/` |
 | Patching model | prebuilt `build/*.js` patched as text, in place |
 
 The vendored tree is byte-identical to the build that was verified live (SHA-256
@@ -27,13 +27,13 @@ tar -xzf google-surf-mcp-1.1.8.tgz
 # baseline build: package/build (117 files)
 ```
 
-Diffing it against `third_party/google-surf-mcp/build`, after normalizing line
+Diffing it against `third_party/search-engine/build`, after normalizing line
 endings on both sides (`git -c core.autocrlf=false diff --no-index --numstat`),
 gives exactly the table below.
 
 ## Delta against upstream 1.1.8
 
-Modified files: **12**, `+1022` / `−106` lines, **no upstream file removed**.
+Modified files: **12**, `+1024` / `−108` lines, **no upstream file removed**.
 
 | File | + | − | What changed |
 |---|---:|---:|---|
@@ -41,7 +41,7 @@ Modified files: **12**, `+1022` / `−106` lines, **no upstream file removed**.
 | `build/captchaRecover.js` | 207 | 14 | `[captcha-auto]` solver loop inside the recovery window (off unless `SURF_CAPTCHA_AUTO=on`), `[captcha-human]` third tier, `[captcha-hard-block]` detection, `[captcha-hidden]`, `[captcha-seed-url]`, `[recovery-success]` |
 | `build/agent.js` | 67 | 9 | `[serp-pages]` agent-level depth parameter, `[cross-query-dedupe]`, `[degraded-ttl]`, `[empty-cache]`, `[scholar-empty-cache]`, `[search-timing]` phase attribution, limiter wait budget wiring and its `health` field |
 | `build/config.js` | 5 | 1 | `[rate-wait]` configurable limiter wait budget (`SURF_RATE_LIMIT_WAIT_MS`, zero restores reject-only behaviour), `[research-off]` project memory off unless `SURF_RESEARCH=true` instead of upstream's default-on |
-| `build/index.js` | 57 | 11 | `[captcha-wait]`, `[captcha-single-recovery]`, `[link-discovery]` |
+| `build/index.js` | 59 | 13 | `[captcha-wait]`, `[captcha-single-recovery]`, `[link-discovery]`, `[name]` server identity and instruction line use the project name |
 | `build/extract.js` | 38 | 8 | outbound-link extraction (anchor text plus typed link classification) in the PDF and native-browser branches |
 | `build/bootstrap-auto.js` | 34 | 15 | `[bootstrap-captcha]` first-run profile bootstrap |
 | `build/nativeBrowser.js` | 27 | 1 | `[serp-pages]` depth on the native-browser path, shared `canonicalUrl` |
@@ -81,7 +81,7 @@ New files added by this project (**+1021 lines** of JavaScript, plus the model):
 There is no merge path by design, so an upstream bump is a re-patch:
 
 1. `npm pack google-surf-mcp@<next>` and unpack it next to the current tree.
-2. Diff `package/build` against `third_party/google-surf-mcp/build` after line
+2. Diff `package/build` against `third_party/search-engine/build` after line
    ending normalization; the table above is the complete change inventory.
 3. Re-apply each change to the new build. The `[...]` markers in the table are
    literal strings in the source and are the fastest way to locate every hunk:

@@ -5,14 +5,14 @@
 //
 //   node tests/probe-forced-captcha.mjs [budgetSeconds]
 //
-// Needs the package build. Defaults to ../third_party/google-surf-mcp relative to this file;
-// override with SURF_PKG_DIR=/path/to/third_party/google-surf-mcp if the build lives elsewhere.
+// Needs the package build. Defaults to ../third_party/search-engine relative to this file;
+// override with SURF_PKG_DIR=/path/to/third_party/search-engine if the build lives elsewhere.
 import fs from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const fromHere = (relative) => fileURLToPath(new URL(relative, import.meta.url))
-const pkgDir = process.env.SURF_PKG_DIR ?? fromHere('../third_party/google-surf-mcp')
+const pkgDir = process.env.SURF_PKG_DIR ?? fromHere('../third_party/search-engine')
 const buildDir = process.env.SURF_BUILD_DIR ?? `${pkgDir.replace(/[\\/]+$/, '')}/build`
 const toUrl = (path) => new URL(`file:///${path.replaceAll('\\', '/')}`).href
 const profileDir = process.env.PROBE_PROFILE ?? fromHere('../.probe-profile/')

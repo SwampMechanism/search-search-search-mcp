@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const buildDir = process.env.SURF_BUILD_DIR
-  ?? fileURLToPath(new URL('../third_party/google-surf-mcp/build/', import.meta.url))
+  ?? fileURLToPath(new URL('../third_party/search-engine/build/', import.meta.url))
 const { requirementContract } = await import(pathToFileURL(join(buildDir, 'researchRequirements.js')).href)
 
 const row = (url, { text = '', quality = 'full_text', title = '' } = {}) => ({

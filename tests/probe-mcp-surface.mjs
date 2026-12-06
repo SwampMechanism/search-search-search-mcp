@@ -9,9 +9,9 @@ import path from 'node:path'
 import { pathToFileURL, fileURLToPath } from 'node:url'
 
 // Point SURF_PKG_ROOT at an installed package root that has node_modules
-// (`npm install` inside third_party/google-surf-mcp/ produces one) or at an MCP install.
+// (`npm install` inside third_party/search-engine/ produces one) or at an MCP install.
 const root = process.env.SURF_PKG_ROOT
-  ?? fileURLToPath(new URL('../third_party/google-surf-mcp/', import.meta.url))
+  ?? fileURLToPath(new URL('../third_party/search-engine/', import.meta.url))
 const sdkBase = path.join(root, 'node_modules', '@modelcontextprotocol', 'sdk', 'dist', 'esm', 'client')
 // The repo root holds build/; a host MCP install nests the package under node_modules/.
 const cliPath = [

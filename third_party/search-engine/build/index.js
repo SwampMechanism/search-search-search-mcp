@@ -26,7 +26,7 @@ import { projectMemorySearchTool, projectMemoryTool, } from './research/tools.js
 import { PKG_NAME, VERSION } from './version.js';
 import { createSharedNativeBrowser } from './nativeBrowserBroker.js';
 import { DEFAULT_PARALLEL_EXTRACT_LIMIT, DEFAULT_SEARCH_EXTRACT_LIMIT, MAX_FULL_EXTRACT_LIMIT, MAX_PARALLEL_EXTRACT_LIMIT, MAX_SEARCH_EXTRACT_LIMIT, MIN_SEARCH_EXTRACT_LIMIT, parallelExtractLimitSchema, parseSearchExtractLimit, searchExtractLimitSchema, } from './searchLimits.js';
-const NAME = PKG_NAME;
+const NAME = 'search-search-search-mcp'; // [name] product identity
 const REQUEST_TIMEOUT_MS = 300_000;
 const EXTRACT_BATCH_TIMEOUT_MS = 60_000;
 const POOL_SIZE = 2;
@@ -466,7 +466,7 @@ function buildDeps() {
     };
 }
 const server = new McpServer({ name: NAME, version: VERSION }, {
-    instructions: 'You are connected to Google Surf MCP. One live provider only: Google. There is no separate research database; continue the work from your own context, and reuse the technical page cache and body_handle instead of re-fetching. ' +
+    instructions: 'You are connected to Search Search Search MCP. One live provider only: Google. There is no separate research database; continue the work from your own context, and reuse the technical page cache and body_handle instead of re-fetching. ' +
         'Search depth: simple factual question -> one search query and read the best source when needed; moderate task -> 2-4 complementary queries via search_parallel; complex research -> 4-8 independent research directions and primary sources. Do not turn a simple question into deep research. ' +
         'Query planning: use alternative terminology, synonyms, technology identifiers, versions and dates; target original documentation, source code, research papers, benchmarks and implementation discussions; do not repeat equivalent queries; batch independent directions with search_parallel queries. ' +
         'Source evaluation: search snippets are discovery hints, not verified evidence; prefer original sources over secondary summaries; verify important claims against independent sources; consider publication dates, software versions and provenance; identify contradictions instead of silently choosing one source. ' +

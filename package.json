@@ -9,9 +9,9 @@
     "node": ">=22.13.0"
   },
   "scripts": {
-    "install-deps": "npm --prefix third_party/google-surf-mcp ci --ignore-scripts --no-audit --no-fund",
-    "install-browser": "node third_party/google-surf-mcp/node_modules/playwright/cli.js install chromium",
-    "start": "node third_party/google-surf-mcp/build/cli.js",
+    "install-deps": "npm --prefix third_party/search-engine ci --ignore-scripts --no-audit --no-fund",
+    "install-browser": "node third_party/search-engine/node_modules/playwright/cli.js install chromium",
+    "start": "node third_party/search-engine/build/cli.js",
     "test": "node tests/test-link-discovery.mjs && node tests/test-research-contract.mjs && node tests/probe-mcp-surface.mjs",
     "test:live": "node tests/test-surf-quality.mjs",
     "test:captcha": "node tests/probe-captcha-solver.mjs && node tests/probe-forced-captcha.mjs"

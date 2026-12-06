@@ -22,7 +22,7 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: third_party/google-surf-mcp/package-lock.json
+          cache-dependency-path: third_party/search-engine/package-lock.json
 
       - name: Install pinned dependencies
         run: npm run install-deps

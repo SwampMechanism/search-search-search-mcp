@@ -12,28 +12,28 @@ Vendored components keep their own licenses; nothing below is relicensed.
 
 ### google-surf-mcp 1.1.8
 
-- Location: `third_party/google-surf-mcp/`
+- Location: `third_party/search-engine/`
 - Upstream: https://github.com/HarimxChoi/google-surf-mcp
 - Copyright: harimxchoi
-- License: MIT, full text at `third_party/google-surf-mcp/LICENSE`
+- License: MIT, full text at `third_party/search-engine/LICENSE`
 - Status: **modified** in place. Every change is listed in [UPSTREAM.md](UPSTREAM.md);
   the upstream build is patched as text, so the vendored tree is what actually runs.
 
 ### Transformers.js runtime (vendored by upstream, not by us)
 
-- Location: `third_party/google-surf-mcp/vendor/transformers.node.min.mjs`
+- Location: `third_party/search-engine/vendor/transformers.node.min.mjs`
 - Upstream: https://github.com/huggingface/transformers.js
 - License: Apache-2.0, full text at
-  `third_party/google-surf-mcp/vendor/TRANSFORMERS_LICENSE`
+  `third_party/search-engine/vendor/TRANSFORMERS_LICENSE`
 - Status: patched by upstream itself (pinned tokenizer discovery for offline
   revision caches). Both SHA-256 fingerprints and the patch notes are in
-  `third_party/google-surf-mcp/vendor/PATCHES.md`.
+  `third_party/search-engine/vendor/PATCHES.md`.
 
 ## Bundled model
 
 ### reCAPTCHA tile classifier
 
-- Location: `third_party/google-surf-mcp/build/models/recaptcha_classifier.onnx`
+- Location: `third_party/search-engine/build/models/recaptcha_classifier.onnx`
 - Size: 20,402,226 bytes
 - Upstream project: https://github.com/cateyelow/recaptcha_ia_solver (MIT)
 - Model: fine-tuned `yolov8s-cls`, 14 classes, input `[1,3,128,128]`, ONNX export
@@ -52,7 +52,7 @@ classifier of image tiles, not a language model.
 ## Not vendored
 
 - **npm dependencies.** Restored by `npm run install-deps` from
-  `third_party/google-surf-mcp/package-lock.json` (461 pinned entries). Each package
+  `third_party/search-engine/package-lock.json` (461 pinned entries). Each package
   carries its own license in its own directory after install.
 - **Ultralytics YOLO.** AGPL-3.0 toolkit that trained the classifier. Ultralytics
   treats trained models as AGPL-3.0 by default, which is why this project is

@@ -5,7 +5,7 @@ import { join } from 'node:path'
 
 let pass = 0, fail = 0;
 const buildDir = process.env.SURF_BUILD_DIR
-    ?? fileURLToPath(new URL('../third_party/google-surf-mcp/build/', import.meta.url));
+    ?? fileURLToPath(new URL('../third_party/search-engine/build/', import.meta.url));
 const load = async (name) => import(pathToFileURL(join(buildDir, name)).href);
 const { linksFromHtml, linksFromText, canonicalUrl } = await load('linkDiscovery.js');
 function check(name, condition, detail = '') {

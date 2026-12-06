@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os';
 
 const buildDir = process.env.BUILD_DIR
   ? resolve(process.env.BUILD_DIR)
-  : fileURLToPath(new URL('../third_party/google-surf-mcp/build/', import.meta.url));
+  : fileURLToPath(new URL('../third_party/search-engine/build/', import.meta.url));
 for (const required of ['browser.js', 'search.js', 'extract.js', 'captchaAuto.js']) {
     if (!exists(join(buildDir, required)))
         throw new Error(`missing ${required} in ${buildDir}; set BUILD_DIR`);
