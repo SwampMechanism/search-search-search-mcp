@@ -6,16 +6,11 @@ A search-and-read MCP server that opens a real browser session, reads the pages
 it is given, answers the occasional visitor check locally, and reports what it
 actually read instead of what it hoped to read.
 
-> The name is the method: search, search, search — then read what came back. A
-> call here looks, reads, and stops with sources instead of a pile of links.
-
 ---
 
 ## Acknowledgements
 
-The project is new, and almost none of the hard parts are ours. It stands on the
-work of the people below, and the least we can do is name them at the top of the
-page.
+Almost none of the hard parts are ours, which is why this section comes first.
 
 ### Software and engines
 
