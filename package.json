@@ -1,12 +1,66 @@
 {
   "name": "search-search-search-mcp",
   "version": "0.1.0",
-  "private": true,
-  "description": "Research over Google at a visitor's pace: a browser-based MCP server that reads what it was given, answers visitor checks locally, and reports what it actually read",
+  "description": "Google search in a real browser for AI agents: reads the pages it finds, resolves their links and reports what it actually read. Ships its own DeepSeek Harness bundle.",
   "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "icon": "icon.svg",
+  "bin": {
+    "search-search-search-mcp": "third_party/search-engine/build/cli.js"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "files": [
+    "index.js",
+    "cordis.patch.yml",
+    "locale",
+    "icon.svg",
+    "docs/DETAIL.md",
+    "README.md",
+    "LICENSE",
+    "ACKNOWLEDGEMENTS.md",
+    "THIRD_PARTY_NOTICES.md",
+    "UPSTREAM.md",
+    "config",
+    "third_party/search-engine/build",
+    "third_party/search-engine/vendor",
+    "third_party/search-engine/package.json",
+    "third_party/search-engine/LICENSE"
+  ],
   "license": "AGPL-3.0-only",
+  "author": "SwampMechanism",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SwampMechanism/search-search-search-mcp.git"
+  },
+  "homepage": "https://github.com/SwampMechanism/search-search-search-mcp#readme",
+  "bugs": {
+    "url": "https://github.com/SwampMechanism/search-search-search-mcp/issues"
+  },
+  "keywords": [
+    "deepseek",
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "mcp",
+    "model-context-protocol",
+    "google-search",
+    "web-search",
+    "web-extraction",
+    "playwright"
+  ],
   "engines": {
-    "node": ">=22.13.0"
+    "node": ">=22.13.0",
+    "dsh": ">=0.2.2-rc.5"
   },
   "scripts": {
     "install-deps": "npm --prefix third_party/search-engine ci --ignore-scripts --no-audit --no-fund",
@@ -15,5 +69,39 @@
     "test": "node tests/test-link-discovery.mjs && node tests/test-research-contract.mjs && node tests/probe-mcp-surface.mjs",
     "test:live": "node tests/test-surf-quality.mjs",
     "test:captcha": "node tests/probe-captcha-solver.mjs && node tests/probe-forced-captcha.mjs"
+  },
+  "dependencies": {
+    "@llamaindex/liteparse": "^2.17.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@mozilla/readability": "^0.6.0",
+    "@surrealdb/node": "^3.0.3",
+    "cfb": "1.2.2",
+    "graphology": "^0.26.0",
+    "graphology-communities-louvain": "^2.0.2",
+    "graphology-components": "^1.5.4",
+    "graphology-metrics": "^2.4.0",
+    "graphology-shortest-path": "^2.1.0",
+    "hwp-convert": "1.13.0",
+    "onnxruntime-common": "1.29.0",
+    "onnxruntime-node": "1.29.0",
+    "officeparser": "7.8.0",
+    "pdf-lib": "^1.17.1",
+    "playwright": "^1.64.1",
+    "playwright-extra": "^4.3.6",
+    "puppeteer-extra-plugin-stealth": "^2.11.2",
+    "saxes": "6.0.0",
+    "sharp": "^0.35.5",
+    "surrealdb": "^2.0.8",
+    "tree-sitter": "^0.21.1",
+    "tree-sitter-cpp": "^0.22.3",
+    "tree-sitter-python": "^0.21.0",
+    "tree-sitter-typescript": "^0.23.2",
+    "turndown": "^7.2.4",
+    "undici": "7.30.1",
+    "yauzl": "3.2.0",
+    "zod": "^4.6.7"
+  },
+  "optionalDependencies": {
+    "@xberg-io/xberg": "1.3.10"
   }
 }

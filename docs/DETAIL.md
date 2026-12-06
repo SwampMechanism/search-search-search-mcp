@@ -1,20 +1,25 @@
 # Search Search Search MCP
 
-Connects the MCP server in this repository to DeepSeek Harness. The server is
+Connects the MCP server in this package to DeepSeek Harness. The server is
 started over stdio by the profile's MCP manager and its tools appear as
 `mcp__search-search-search__<tool>`.
 
 ## Before installing
 
-The vendored engine needs its dependencies and a Chromium build:
+From a checkout, the vendored engine needs its dependencies and a Chromium build:
 
 ```powershell
 npm run install-deps
 npm run install-browser
 ```
 
-Run both in the repository root. The bundle derives the server path from its own
+Run both in the package root. The bundle derives the server path from its own
 location, so a checkout can be installed from any directory.
+
+From npm the dependencies arrive with the package. A system Chrome is used as is;
+without one, the bundle downloads Playwright's Chromium once during activation.
+Set `SEARCH_SEARCH_SEARCH_SKIP_BROWSER_INSTALL=1` to skip that download and point
+`CHROME_PATH` at a browser yourself.
 
 ## What it provides
 
