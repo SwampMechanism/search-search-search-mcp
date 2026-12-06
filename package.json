@@ -4,7 +4,7 @@
   "private": true,
   "description": "Research over Google at a visitor's pace: a browser-based MCP server that reads what it was given, answers visitor checks locally, and reports what it actually read",
   "type": "module",
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "engines": {
     "node": ">=22.13.0"
   },

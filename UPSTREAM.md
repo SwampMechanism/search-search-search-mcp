@@ -38,7 +38,7 @@ Modified files: **12** — `+1021` / `−105` lines, **no upstream file removed*
 | File | + | − | What changed |
 |---|---:|---:|---|
 | `build/search.js` | 536 | 34 | `[notice-unwrap]` redirect-notice unwrapping, `[resolve-poll]` / `[resolve-poll-early]` / `[resolve-timing]` session-bound link resolution, `[resolve-cookies]` cookie-carrying fetch attempt, `[resolve-gate]` / `[verify-breaker]` / `[resolve-budget]` paced and bounded resolution, `[verify-fastfail]`, `[resolution-fanout]` bounded resolution parallelism, `[resolution-summary]` / `[search-timing]` latency attribution, `[debug-log]` opt-in trace, `[serp-pages]` opt-in multi-page SERP walking, `[meta-accurate]` truthful session token accounting |
-| `build/captchaRecover.js` | 207 | 14 | `[captcha-auto]` solver loop inside the recovery window, `[captcha-human]` third tier, `[captcha-hard-block]` detection, `[captcha-hidden]`, `[captcha-seed-url]`, `[recovery-success]` |
+| `build/captchaRecover.js` | 207 | 14 | `[captcha-auto]` solver loop inside the recovery window (off unless `SURF_CAPTCHA_AUTO=on`), `[captcha-human]` third tier, `[captcha-hard-block]` detection, `[captcha-hidden]`, `[captcha-seed-url]`, `[recovery-success]` |
 | `build/agent.js` | 67 | 9 | `[serp-pages]` agent-level depth parameter, `[cross-query-dedupe]`, `[degraded-ttl]`, `[empty-cache]`, `[scholar-empty-cache]`, `[search-timing]` phase attribution, limiter wait budget wiring and its `health` field |
 | `build/config.js` | 4 | 0 | `[rate-wait]` configurable limiter wait budget (`SURF_RATE_LIMIT_WAIT_MS`, zero restores reject-only behaviour) |
 | `build/index.js` | 57 | 11 | `[captcha-wait]`, `[captcha-single-recovery]`, `[link-discovery]` |
@@ -57,14 +57,15 @@ New files added by this project (**+1021 lines** of JavaScript, plus the model):
 | `build/captchaAuto.js` | 613 | free local CAPTCHA solver: challenge detection, tile-grid extraction, cascade over stealth → local classifier → optional LAN vision endpoint → human tier |
 | `build/linkDiscovery.js` | 225 | typed outbound-link discovery used by `extract` |
 | `build/captchaClassify.js` | 183 | ONNX classifier wrapper (3x3 grid → tile classes) |
-| `build/models/recaptcha_classifier.onnx` | 20,402,226 bytes | yolov8s-cls classifier, MIT, `cateyelow/recaptcha_ia_solver` |
+| `build/models/recaptcha_classifier.onnx` | 20,402,226 bytes | yolov8s-cls classifier, AGPL-3.0 (trained with the Ultralytics toolkit), from `cateyelow/recaptcha_ia_solver` |
 
 ## Behavior changes that matter to callers
 
-- **CAPTCHA is solved in-process.** Upstream fails the call with `CaptchaError`;
-  the patched build runs the solver while it waits, and only hands the window to
-  a human when every free tier fails. Third-tier human wait is opt-out
-  (`SURF_CAPTCHA_HUMAN_MS=0`).
+- **CAPTCHA handling is opt-in and in-process.** Upstream fails the call with
+  `CaptchaError`. The patched build keeps the free solver in the package but
+  leaves it off unless `SURF_CAPTCHA_AUTO=on`; with it on, the solver runs while
+  the call waits and only hands the window to a person when every free tier
+  fails (`SURF_CAPTCHA_HUMAN_MS=0` opts out of the human wait).
 - **Search depth is an explicit parameter.** `pages` (1–5) is chosen per call by
   the agent; the default remains one SERP page. Depth is never inferred from
   `limit` behind the caller's back.

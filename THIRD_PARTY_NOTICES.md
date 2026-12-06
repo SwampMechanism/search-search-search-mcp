@@ -5,7 +5,8 @@ Human-readable credits (who made what, and what is still unclear) are in
 [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md). Provenance and the list of local
 changes to vendored code are in [UPSTREAM.md](UPSTREAM.md).
 
-The project itself is MIT — see [LICENSE](LICENSE). Nothing below is relicensed.
+The project itself is **AGPL-3.0-only** — see [LICENSE](LICENSE) for the full text.
+Vendored components keep their own licenses; nothing below is relicensed.
 
 ## Vendored code
 
@@ -40,6 +41,10 @@ The project itself is MIT — see [LICENSE](LICENSE). Nothing below is relicense
   `recaptcha-57k-images-dataset` (~57k images) — see
   [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md) for the caveats
 - Runtime: `onnxruntime-node`, CPU only, no network calls
+- License of the export: **AGPL-3.0**. The exporter's repository is MIT, but the
+  model was produced with the AGPL-3.0 Ultralytics YOLO toolkit, and Ultralytics
+  treats trained YOLO models as AGPL-3.0 by default. This repository therefore
+  ships under AGPL-3.0-only rather than asserting MIT on the weights.
 
 The classifier is the free offline tier of the CAPTCHA handling. It is a
 classifier of image tiles, not a language model.
@@ -49,8 +54,9 @@ classifier of image tiles, not a language model.
 - **npm dependencies.** Restored by `npm run install-deps` from
   `third_party/google-surf-mcp/package-lock.json` (461 pinned entries). Each package
   carries its own license in its own directory after install.
-- **Ultralytics YOLO.** AGPL-3.0 toolkit that trained the classifier; only the
-  trained export ships here.
+- **Ultralytics YOLO.** AGPL-3.0 toolkit that trained the classifier. Ultralytics
+  treats trained models as AGPL-3.0 by default, which is why this project is
+  licensed AGPL-3.0-only; only the trained export ships here.
 - **Open Images V7 / `yolov8x-oiv7`.** Upstream's fallback detector for challenge
   classes outside the 14; we do not bundle it.
 - **HarimxChoi's upstream docs and assets.** `assets/`, `guides/` and `examples/`

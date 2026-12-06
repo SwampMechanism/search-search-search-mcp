@@ -22,6 +22,28 @@ expected, not a failure mode.
 Nothing about the questions is fed back into the retrieval: the gold answers stay on disk and
 are only used by the grader.
 
+## Model and settings
+
+Where a value was not recorded for this run, the table says so instead of guessing.
+
+| item | value |
+| --- | --- |
+| agent host | DeepSeek Harness, the session's own agent runtime |
+| model route | `deepseek-v4.1-flash`, the harness route used for this run |
+| model deployment | served by the host provider; no local quantization |
+| generation settings | host defaults; temperature and thinking mode were not pinned |
+| system prompt | the per-question prompt quoted above, identical for all 26 questions |
+| MCP server | this repository's build, server id `google_surf`, tools `search` and `extract` only |
+| MCP settings | 4 requests/minute limiter, 15-minute search cache, solver enabled for this run |
+| parallelism | four agents at a time, one MCP session per agent |
+| attachments | local files under `benchmarks/gaia/files/` |
+| grading | `grade.mjs` (quasi-exact match), manual review for near misses |
+
+Not controlled: upstream's runner settings. Their README quotes 22/26 for "Google
+Surf + DeepSeek V4.1 Flash" but does not publish generation parameters or evidence
+handling, so this is a comparison between two runs of the same benchmark, not two
+runs under identical conditions.
+
 ## Data
 
 `gaia-benchmark/GAIA` is gated on the Hugging Face Hub, so the validation metadata is pulled

@@ -1,52 +1,10 @@
 # Search Search Search MCP
 
+![tests](https://github.com/SwampMechanism/search-search-search-mcp/actions/workflows/ci.yml/badge.svg)
+
 A search-and-read MCP server that opens a real browser session, reads the pages
-it is given, answers the occasional visitor check locally, and reports what it
-actually read instead of what it hoped to read.
-
----
-
-## Acknowledgements
-
-Almost none of the hard parts are ours, which is why this section comes first.
-
-### Software and engines
-
-1. **[HarimxChoi](https://github.com/HarimxChoi) — [Google Surf MCP](https://github.com/HarimxChoi/google-surf-mcp)** (MIT).
-   The engine this project is built on: browser architecture, SERP handling,
-   extraction, auto ontology, the research contract. Vendored at
-   [`third_party/google-surf-mcp`](third_party/google-surf-mcp) and patched in
-   place — see [UPSTREAM.md](UPSTREAM.md) for every change.
-2. **[Vincent Kaufmann](https://github.com/engram-ae) — [NoAPI Google Search MCP](https://github.com/engram-ae/noapi-google-search-mcp)**.
-   The reference that browser-first Google search can be both simple and honest,
-   and the source of several ideas about content handling (media, feeds) that we
-   intend to grow into. Not vendored — credited as design input.
-3. **[YIJUN KIM (cateyelow)](https://github.com/cateyelow) — [reCAPTCHA IA Solver](https://github.com/cateyelow/recaptcha_ia_solver)** (MIT).
-   The 14-class tile classifier that answers image challenges without a network
-   call. The ONNX export ships in this repository and is driven by our own
-   [`captchaClassify.js`](third_party/google-surf-mcp/build/captchaClassify.js).
-4. **[Ultralytics](https://github.com/ultralytics/ultralytics) — YOLO**.
-   The architecture and training toolkit behind that classifier.
-
-### Training data and model provenance
-
-5. **[DannyLuna](https://huggingface.co/DannyLuna) — [recaptcha-57k-images-dataset](https://huggingface.co/datasets/DannyLuna/recaptcha-57k-images-dataset)**.
-   One of the two image sets the classifier learned from.
-6. **[verytuffcat](https://huggingface.co/verytuffcat) — [recaptcha-dataset](https://huggingface.co/datasets/verytuffcat/recaptcha-dataset)**.
-   The second image set.
-7. **Brian (deathlyface) — [recaptcha-dataset](https://github.com/AdityaJain1030/recaptcha-dataset)**.
-   An earlier CAPTCHA image collection, plausibly an ancestor of the verytuffcat
-   set.
-8. **[Google](https://storage.googleapis.com/openimages/web/index.html) — Open Images V7**.
-   The corpus behind the `yolov8x-oiv7` detector the upstream solver uses as a
-   fallback for challenge words outside its 14 classes.
-
-Thank you. What we use, what is vendored, and what is still uncertain (including
-the licensing of the verytuffcat images) is written out in
-[ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md); the file-by-file license record is in
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-
----
+it is given, answers the occasional visitor check locally when you ask it to, and
+reports what it actually read instead of what it hoped to read.
 
 ## What it is
 
@@ -59,8 +17,8 @@ the licensing of the verytuffcat images) is written out in
 - A reader that reports its own work: `extract` returns bounded text plus the
   links it found (anchor text and a link type), and searches mark the URLs they
   could not resolve instead of counting them as read.
-- A project that needs no database. Research memory is optional and off unless
-  configured.
+- A project that needs no database and no API key. Research memory is optional
+  and off unless configured.
 
 ### How it works with Google
 
@@ -75,9 +33,8 @@ That choice sets the constraints the build follows:
   of failing.
 - **One persistent session.** The browser keeps its profile, so a repeated query
   arrives with the same cookies and history instead of from a blank session.
-- **Visitor checks are answered.** When Google asks for a checkbox or an image
-  grid, the server solves it in the same tab, locally, and continues the same
-  query.
+- **Visitor checks are reported, not forced.** By default the solver is off, so a
+  challenged call stops and says so instead of clicking through the check.
 - **A notice page ends the call.** A page carrying no challenge at all means
   Google asked to pause; the call reports that instead of retrying until
   something breaks.
@@ -85,6 +42,45 @@ That choice sets the constraints the build follows:
   for them, one page at a time.
 - **The ranking is Google's.** It reads the page it was served; it does not
   re-rank the results.
+
+## The CAPTCHA solver: included, working, off by default
+
+Google occasionally asks a visitor check. This repository includes a small, free,
+fully local solver for it, and it works: the live runs recorded further down
+cleared real challenges with it, including image grids. The solver is a research
+component, not the point of the project, and it is **disabled by default**.
+
+What "off by default" means:
+
+- `SURF_CAPTCHA_AUTO` defaults to `off`. A challenged call clicks nothing. The
+  recovery window is shown to the person at the screen, and if nobody answers
+  within `SURF_CAPTCHA_TIMEOUT_MS` the call reports the block instead of retrying
+  until the budget ends.
+- With `SURF_CAPTCHA_HEADLESS=on` the window stays hidden, which is what a
+  headless server needs; a challenge then simply ends the call.
+- Turning it on (`SURF_CAPTCHA_AUTO=on`) enables the local cascade described
+  below, in the same tab, on the same query.
+- Nothing leaves the machine unless you point the optional vision tier at an
+  endpoint you control.
+
+Why off by default: a stock search should stop and tell you when Google asks
+something, instead of clicking on your behalf. The solver is also the part of the
+project that necessarily has opinions about how a challenge should be answered,
+so it stays opt-in. Turn it on when you would rather keep a research session
+moving than wait at a checkbox.
+
+The tiers, all local:
+
+| Tier | Setting | What it does |
+|---|---|---|
+| persistent profile | always on | a warm profile that is challenged less often than a fresh one |
+| tile classifier | `SURF_CAPTCHA_CLASSIFY=on` | labels 3x3 image-grid tiles with the bundled ONNX model, no network |
+| vision endpoint | `SURF_CAPTCHA_VISION_URL` | optional; asks any OpenAI-compatible image model about grids the 14 classes cannot name |
+| person | `SURF_CAPTCHA_HEADLESS=off`, `SURF_CAPTCHA_HUMAN_MS` | keeps a real window open for a person, then continues in the same tab |
+
+A hard block — a notice page with no challenge widget at all — is detected and
+reported as such rather than waited out. Budgets for all of this are in the
+reference environment.
 
 ## Install
 
@@ -127,6 +123,34 @@ same values in DeepSeek Harness profile shape, if that is your host.
 The reference environment pins `SURF_LOCALE=en-US`, because SERP markers and the
 challenge phrases the solver understands are English-tuned.
 
+### Client configurations
+
+Claude Desktop (`claude_desktop_config.json`, forward slashes):
+
+```json
+{
+  "mcpServers": {
+    "google-surf": {
+      "command": "node",
+      "args": ["<REPO>/third_party/google-surf-mcp/build/cli.js"],
+      "env": {
+        "SURF_PROFILE_ROOT": "<HOME>/google-surf-profile",
+        "SURF_LOCALE": "en-US"
+      }
+    }
+  }
+}
+```
+
+Generic stdio, the same command any other host would run:
+
+```powershell
+$env:SURF_PROFILE_ROOT='<HOME>/google-surf-profile'; node third_party/google-surf-mcp/build/cli.js
+```
+
+The server speaks JSON-RPC over stdio. Its server id is `google_surf`, and the
+tools are `search`, `search_parallel`, `scholar_search`, `extract` and `health`.
+
 ## Tests
 
 ```powershell
@@ -135,8 +159,10 @@ npm run test:live     # live Google: three scenarios, including a real challenge
 npm run test:captcha  # solver on a cold profile, plus forced-challenge behaviour
 ```
 
-The live suites open a throwaway profile, so Google usually challenges them on
-purpose — that is the point: they exercise the visitor check, not a warm cache.
+The offline suite runs in CI on every push
+([`.github/workflows/ci.yml`](.github/workflows/ci.yml)). The live suites open a
+throwaway profile, so Google usually challenges them on purpose — that is the
+point: they exercise the visitor check, not a warm cache.
 
 Probe exit codes: `0` cleared, `2` a page with no challenge widget on it at all
 (nothing to solve — a hard block reported as such), `1` a challenge that stayed
@@ -179,9 +205,10 @@ question with the server as its only web access: **24/26 exact matches (92.31%)*
 answer that is right in substance and written differently (`100 million` for `100000000`),
 so 25/26 by human judgement. The upstream README quotes 22/26 for the same benchmark and the
 same model. The pass took 376 minutes with four agents in parallel, added 92 distinct Google
-queries to the server's 15-minute cache, and cleared 13 visitor checks with no hard block.
+queries to the server's 15-minute cache, and cleared 13 visitor checks — with the solver
+enabled, because that run predates the off-by-default change.
 
-Method, caveats and the two misses are in
+Method, model settings, caveats and the two misses are in
 [benchmarks/gaia/README.md](benchmarks/gaia/README.md).
 
 ## Limits, stated plainly
@@ -243,9 +270,13 @@ and come back with sources — not to be the search backend of an entire company
 
 **About the visitor checks**
 
-Google occasionally asks a visitor check. The server solves it in the same tab,
-locally, and continues the same query. If Google replies with a plain notice
-instead — no challenge to solve at all — the call reports that and stops.
+Google occasionally asks a visitor check, and the default answer is to stop:
+the solver is off unless you enable it. With the solver enabled, the challenge is
+answered in the same tab, locally, and the same query continues; if Google replies
+with a plain notice instead, the call reports that and stops. Either way the
+check is Google's question, answered rather than argued with — and the honest
+reading is that this is a convenience for personal research, not a claim that
+Google's terms allow everything.
 
 **What we ask of you**
 
@@ -264,6 +295,7 @@ reads what that provider served and reports the result honestly.
 ## Layout
 
 ```
+.github/workflows/    CI: the offline test suite
 ACKNOWLEDGEMENTS.md   who made what, and what is still uncertain
 THIRD_PARTY_NOTICES.md license record for vendored code, model, and data
 UPSTREAM.md           provenance and the exact delta against upstream
@@ -276,9 +308,72 @@ third_party/
 
 ## License
 
-MIT for the project's own files — see [LICENSE](LICENSE). The vendored upstream is MIT
-too; the bundled classifier and the Transformers.js runtime keep their own
-licenses, recorded in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+**AGPL-3.0-only.** The full license text is in [LICENSE](LICENSE), and it applies
+to this project's own files.
+
+Copyright (c) 2026 Search Search Search MCP contributors.
+
+Vendored components keep their own licenses and are not relicensed: the upstream
+engine is MIT, the Transformers.js runtime is Apache-2.0, and the bundled
+classifier export comes from an MIT project built with the AGPL-3.0 Ultralytics
+toolkit — which is why this repository takes the stricter AGPL reading rather
+than claiming MIT for the weights. [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
+records each component and its license text.
+
+If the AGPL network clause matters for how you deploy: running this server for
+yourself, or for services you do not modify, is unaffected; offering a modified
+version as a network service is where section 13 applies.
+
+## Acknowledgements
+
+Almost none of the hard parts are ours; this build stands on the work below.
+
+### Software and engines
+
+1. **[HarimxChoi](https://github.com/HarimxChoi) — [Google Surf MCP](https://github.com/HarimxChoi/google-surf-mcp)** (MIT).
+   The engine this project is built on: browser architecture, SERP handling,
+   extraction, auto ontology, the research contract. Vendored at
+   [`third_party/google-surf-mcp`](third_party/google-surf-mcp) and patched in
+   place — see [UPSTREAM.md](UPSTREAM.md) for every change.
+2. **[Vincent Kaufmann](https://github.com/engram-ae) — [NoAPI Google Search MCP](https://github.com/engram-ae/noapi-google-search-mcp)**.
+   The reference that browser-first Google search can be both simple and honest,
+   and the source of several ideas about content handling (media, feeds) that we
+   intend to grow into. Not vendored — credited as design input.
+3. **[YIJUN KIM (cateyelow)](https://github.com/cateyelow) — [reCAPTCHA IA Solver](https://github.com/cateyelow/recaptcha_ia_solver)** (MIT).
+   The 14-class tile classifier behind the optional solver. The ONNX export ships
+   in this repository and is driven by our own
+   [`captchaClassify.js`](third_party/google-surf-mcp/build/captchaClassify.js).
+   The repository is MIT; the trained weights follow the terms of the toolkit
+   that produced them (next entry).
+4. **[Ultralytics](https://github.com/ultralytics/ultralytics) — YOLO** (AGPL-3.0).
+   The architecture and training toolkit behind that classifier. Ultralytics
+   licenses trained YOLO models under AGPL-3.0 by default, which is why this
+   repository is AGPL-3.0-only.
+
+### Training data and model provenance
+
+5. **[DannyLuna](https://huggingface.co/DannyLuna) — [recaptcha-57k-images-dataset](https://huggingface.co/datasets/DannyLuna/recaptcha-57k-images-dataset)**.
+   One of the two image sets the classifier learned from.
+6. **[verytuffcat](https://huggingface.co/verytuffcat) — [recaptcha-dataset](https://huggingface.co/datasets/verytuffcat/recaptcha-dataset)**.
+   The second image set.
+7. **Brian (deathlyface) — [recaptcha-dataset](https://github.com/AdityaJain1030/recaptcha-dataset)**.
+   An earlier CAPTCHA image collection, plausibly an ancestor of the verytuffcat
+   set.
+8. **[Google](https://storage.googleapis.com/openimages/web/index.html) — Open Images V7**.
+   The corpus behind the `yolov8x-oiv7` detector the upstream solver uses as a
+   fallback for challenge words outside its 14 classes.
+
+Thank you. What we use, what is vendored, and what is still uncertain (including
+the licensing of the verytuffcat images and the two readings of the YOLO terms)
+is written out in [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md); the file-by-file
+license record is in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Upstream provenance
+
+The engine is a vendored, patched build of `google-surf-mcp` 1.1.8 (MIT), not a
+GitHub fork: there is no upstream branch to merge and no `src/` tree. Every
+modified file, with added/removed line counts against the published package, is
+recorded in [UPSTREAM.md](UPSTREAM.md).
 
 Google and reCAPTCHA are trademarks of Google LLC. This project is not affiliated
 with, sponsored by, or endorsed by Google.
