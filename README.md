@@ -173,6 +173,17 @@ The second row above is the honest limit of the offline tier: it clears ordinary
 but a dynamic 4x4 chain can outlast it. That is what the vision tier and the human
 tier exist for.
 
+### GAIA Level 3
+
+The 26 public Level 3 validation questions were re-run against this build, one agent per
+question with the server as its only web access: **24/26 exact matches (92.31%)**, plus one
+answer that is right in substance and written differently (`100 million` for `100000000`),
+so 25/26 by human judgement. The upstream README quotes 22/26 for the same benchmark and the
+same model. The pass took 376 minutes with four agents in parallel, issued 120 distinct Google
+queries, and cleared 15 visitor checks with no hard block.
+
+Method, caveats and the two misses are in `benchmarks/gaia/README.md`.
+
 ## Limits, stated plainly
 
 - **Google only, by choice.** No fallback provider and no proxy pool. If Google is
