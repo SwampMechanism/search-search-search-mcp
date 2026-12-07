@@ -212,8 +212,11 @@ through the profile's MCP manager. The command path is derived from
 Add it from **Plugins** > **Add plugin** with `search-search-search-mcp`; for a
 checkout point Add plugin at the repository. The CLI route is
 `dsh plugin add search-search-search-mcp --profile <name>`, which installs the
-package for a profile. [`docs/DETAIL.md`](docs/DETAIL.md) lists the options and
-limits. The profile fragment above is the manual equivalent.
+package for a profile. The repository carries the `dsh-plugin` and
+`deepseek-harness` topics, so community catalogs can find it; in a profile with
+the plugin market, install it from **Plugins** > **Plugin Market** > **Discover**.
+[`docs/DETAIL.md`](docs/DETAIL.md) lists the options and limits. The profile
+fragment above is the manual equivalent.
 
 ## Tests
 
