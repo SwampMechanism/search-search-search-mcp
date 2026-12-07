@@ -37,3 +37,7 @@ jobs:
 
       - name: Publish
         run: npm publish
+        env:
+          # setup-node writes a placeholder token into .npmrc. Clear it so npm
+          # exchanges the GitHub OIDC token instead of trying that placeholder.
+          NODE_AUTH_TOKEN: ''
