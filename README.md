@@ -1,6 +1,7 @@
 # Search Search Search MCP
 
 ![tests](https://github.com/SwampMechanism/search-search-search-mcp/actions/workflows/ci.yml/badge.svg)
+[![npm](https://img.shields.io/npm/v/search-search-search-mcp)](https://www.npmjs.com/package/search-search-search-mcp)
 
 A stdio MCP server for AI agents that searches Google in a real browser, reads the
 pages it finds and returns the text with the links it resolved.
@@ -122,6 +123,23 @@ challenge then ends the call. The classifier clears ordinary 3x3 grids. A dynami
 
 ## Install
 
+### npm
+
+```powershell
+npx -y search-search-search-mcp --version
+npx -y search-search-search-mcp
+```
+
+The second command is the stdio server, so connect it to a host or keep it in a
+terminal. `npm install -g search-search-search-mcp` puts the same command on PATH.
+The package carries the server and its dependencies.
+
+A system Chrome or Chromium is used as is. The DeepSeek Harness bundle downloads
+Playwright's Chromium during activation when no browser is found; the plain server
+uses `CHROME_PATH` or fails with the install command it needs.
+
+### From a checkout
+
 ```powershell
 git clone <this repo> search-search-search-mcp
 cd search-search-search-mcp
@@ -141,11 +159,14 @@ for Chromium and 20 MB for the classifier.
 ## Configure
 
 This is a plain stdio server. Any host that can spawn a process and pass it
-environment variables can run it. The command is:
+environment variables can run it. The npm command is:
 
 ```powershell
-node third_party/search-engine/build/cli.js
+npx -y search-search-search-mcp
 ```
+
+From a checkout, use `node third_party/search-engine/build/cli.js` in the same
+place.
 
 [`config/search-search-search.env.example`](config/search-search-search.env.example)
 lists the settings with their defaults and the values measured for this project,
@@ -167,8 +188,8 @@ configuration file depends on the host; this is the common shape:
 {
   "mcpServers": {
     "search-search-search": {
-      "command": "node",
-      "args": ["<REPO>/third_party/search-engine/build/cli.js"],
+      "command": "npx",
+      "args": ["-y", "search-search-search-mcp"],
       "env": {
         "SURF_PROFILE_ROOT": "<HOME>/search-search-search-profile",
         "SURF_LOCALE": "en-US"
@@ -178,18 +199,20 @@ configuration file depends on the host; this is the common shape:
 }
 ```
 
-The key is the name that host will show. The tools are `search`, `search_parallel`,
-`scholar_search`, `extract` and `health`.
+From a checkout, use `node` and `<REPO>/third_party/search-engine/build/cli.js`
+instead. The key is the name that host will show. The tools are `search`,
+`search_parallel`, `scholar_search`, `extract` and `health`.
 
 ### DeepSeek Harness
 
-The repository root is an installable DSH bundle: `package.json` declares
+The npm package is also an installable DSH bundle: `package.json` declares
 `dsh.bundle` and [`cordis.patch.yml`](cordis.patch.yml) registers the server
 through the profile's MCP manager. The command path is derived from
 [`index.js`](index.js), so the same package works from a checkout or from npm.
-Install it from **Plugins** > **Add plugin**, with `plugin_manager`
-`install_bundle` pointed at the repository, or with `dsh plugin add` once the
-package is published; [`docs/DETAIL.md`](docs/DETAIL.md) lists the options and
+Add it from **Plugins** > **Add plugin** with `search-search-search-mcp`; for a
+checkout point Add plugin at the repository. The CLI route is
+`dsh plugin add search-search-search-mcp --profile <name>`, which installs the
+package for a profile. [`docs/DETAIL.md`](docs/DETAIL.md) lists the options and
 limits. The profile fragment above is the manual equivalent.
 
 ## Tests
