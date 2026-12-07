@@ -37,5 +37,17 @@ jobs:
       - name: Offline test suite
         run: npm test
 
+      - name: Check whether this version is already on npm
+        id: published
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if npm view "search-search-search-mcp@$version" version >/dev/null 2>&1; then
+            echo "already=true" >> "$GITHUB_OUTPUT"
+            echo "search-search-search-mcp@$version is already published; skipping npm publish."
+          else
+            echo "already=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Publish
+        if: steps.published.outputs.already != 'true'
         run: npm publish --loglevel verbose
