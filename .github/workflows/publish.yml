@@ -38,4 +38,4 @@ jobs:
         run: npm test
 
       - name: Publish
-        run: npm publish
+        run: npm publish --loglevel verbose
