@@ -6,6 +6,9 @@
 A stdio MCP server for AI agents that searches Google in a real browser, reads the
 pages it finds and returns the text with the links it resolved.
 
+It can run as a plain stdio MCP server for any MCP-capable host or harness, and the
+same npm package is an installable DeepSeek Harness bundle.
+
 It is not a search index. Google does the indexing; this server does the work that
 comes after a results page: resolving Google's redirect tokens, reading the pages,
 extracting their content and reporting what was actually obtained.

@@ -2,7 +2,8 @@
 
 Connects the MCP server in this package to DeepSeek Harness. The server is
 started over stdio by the profile's MCP manager and its tools appear as
-`mcp__search-search-search__<tool>`.
+`mcp__search-search-search__<tool>`. The same package also runs as a plain stdio
+MCP server for other hosts; this page covers the Harness bundle.
 
 ## Before installing
 
