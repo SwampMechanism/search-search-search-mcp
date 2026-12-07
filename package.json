@@ -1,6 +1,6 @@
 {
   "name": "search-search-search-mcp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Google search in a real browser for AI agents: reads the pages it finds, resolves their links and reports what it actually read. Ships its own DeepSeek Harness bundle.",
   "type": "module",
   "main": "./index.js",
