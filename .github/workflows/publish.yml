@@ -22,12 +22,14 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: '24'
-          registry-url: 'https://registry.npmjs.org'
           cache: npm
           cache-dependency-path: third_party/search-engine/package-lock.json
 
       - name: Use npm with trusted publishing support
         run: npm install -g npm@^11.5.1
+
+      - name: Check OIDC token availability
+        run: test -n "$ACTIONS_ID_TOKEN_REQUEST_URL" && test -n "$ACTIONS_ID_TOKEN_REQUEST_TOKEN"
 
       - name: Install pinned dependencies
         run: npm run install-deps
@@ -37,7 +39,3 @@ jobs:
 
       - name: Publish
         run: npm publish
-        env:
-          # setup-node writes a placeholder token into .npmrc. Clear it so npm
-          # exchanges the GitHub OIDC token instead of trying that placeholder.
-          NODE_AUTH_TOKEN: ''
