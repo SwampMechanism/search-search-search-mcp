@@ -17,11 +17,11 @@ window.__ModuleLoader__.load({
     const RAW_TOOLS = ['search', 'search_parallel', 'extract', 'scholar_search', 'health'];
 
     const LABELS = {
-      search: { running: 'Searching using Google search', ok: 'Searched using Google search', error: 'Google search failed', stopped: 'Google search stopped' },
-      search_parallel: { running: 'Searching using Google search', ok: 'Searched using Google search', error: 'Google search failed', stopped: 'Google search stopped' },
-      extract: { running: 'Reading page', ok: 'Read page', error: 'Page read failed', stopped: 'Page read stopped' },
-      scholar_search: { running: 'Searching using Google Scholar', ok: 'Searched using Google Scholar', error: 'Scholar search failed', stopped: 'Scholar search stopped' },
-      health: { running: 'Checking MCP server', ok: 'MCP server check', error: 'MCP server check failed', stopped: 'MCP server check stopped' },
+      search: { running: 'Search using Google', ok: 'Search using Google', error: 'Search using Google', stopped: 'Search using Google' },
+      search_parallel: { running: 'Search using Google', ok: 'Search using Google', error: 'Search using Google', stopped: 'Search using Google' },
+      extract: { running: 'Read page', ok: 'Read page', error: 'Read page', stopped: 'Read page' },
+      scholar_search: { running: 'Search using Google Scholar', ok: 'Search using Google Scholar', error: 'Search using Google Scholar', stopped: 'Search using Google Scholar' },
+      health: { running: 'Check MCP server', ok: 'Check MCP server', error: 'Check MCP server', stopped: 'Check MCP server' },
     };
 
     const CSS = `
