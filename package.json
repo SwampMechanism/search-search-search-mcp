@@ -1,11 +1,12 @@
 {
   "name": "search-search-search-mcp",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Google search in a real browser for AI agents: reads the pages it finds, resolves their links and reports what it actually read. Ships its own DeepSeek Harness bundle.",
   "type": "module",
   "main": "./index.js",
   "exports": {
     ".": "./index.js",
+    "./client": "./client.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",
     "./package.json": "./package.json"
@@ -17,10 +18,18 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-tool"
+      ]
     }
   },
   "files": [
     "index.js",
+    "client.js",
     "cordis.patch.yml",
     "locale",
     "icon.svg",
@@ -70,7 +79,7 @@
     "install-deps": "npm --prefix third_party/search-engine ci --ignore-scripts --no-audit --no-fund",
     "install-browser": "node third_party/search-engine/node_modules/playwright/cli.js install chromium",
     "start": "node third_party/search-engine/build/cli.js",
-    "test": "node tests/test-link-discovery.mjs && node tests/test-research-contract.mjs && node tests/probe-mcp-surface.mjs",
+    "test": "node tests/test-link-discovery.mjs && node tests/test-research-contract.mjs && node tests/probe-mcp-surface.mjs && node tests/probe-client-surface.mjs",
     "test:live": "node tests/test-surf-quality.mjs",
     "test:captcha": "node tests/probe-captcha-solver.mjs && node tests/probe-forced-captcha.mjs"
   },

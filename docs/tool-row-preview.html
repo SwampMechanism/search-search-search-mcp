@@ -1,0 +1,167 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Search Search Search tool row preview</title>
+<style>
+  :root {
+    --dsh-content-font-delta: 0px;
+    --dsh-content-font-size-secondary: 13px;
+    --dsw-alias-label-tertiary: #9a9a9a;
+    --dsw-alias-label-secondary: #c7c7c7;
+    --dsw-alias-label-caption: #7a7a7a;
+    --dsw-alias-label-primary: #ededed;
+    --dsw-alias-border-l1: rgba(255, 255, 255, 0.10);
+    --dsw-alias-border-l2: rgba(255, 255, 255, 0.08);
+    --dsw-alias-border-l4: rgba(255, 255, 255, 0.16);
+    --dsw-alias-markdown-code-block: #101010;
+    --dsw-alias-markdown-code-block-banner: #181818;
+    --dsw-alias-state-error-primary: #f28b82;
+    --dsw-alias-state-warn-label: #f3c969;
+    --dsw-alias-bg-base: #171717;
+    --dsw-alias-interactive-bg-hover-solid: #222222;
+    --dsw-radius-lg: 12px;
+    --dsw-font-markdown-code-block-small: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 28px 32px;
+    background: #171717;
+    color: #ddd;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  .sss-card { display: flex; flex-direction: column; max-width: 820px; }
+  .sss-gap { height: 22px; }
+  .sss-row {
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    height: calc(24px + var(--dsh-content-font-delta, 0px));
+    min-width: 0;
+    color: var(--dsw-alias-label-tertiary);
+  }
+  .sss-leading {
+    position: relative;
+    flex: none;
+    width: calc(16px + var(--dsh-content-font-delta, 0px));
+    height: calc(16px + var(--dsh-content-font-delta, 0px));
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-right: 6px;
+    color: inherit;
+  }
+  .sss-leading svg {
+    width: calc(14px + var(--dsh-content-font-delta, 0px));
+    height: calc(14px + var(--dsh-content-font-delta, 0px));
+  }
+  .sss-title {
+    flex: none;
+    font-size: var(--dsh-content-font-size-secondary, 13px);
+    line-height: calc(24px + var(--dsh-content-font-delta, 0px));
+  }
+  .sss-separator {
+    flex: none;
+    width: 2px;
+    height: 2px;
+    border-radius: 1px;
+    margin: 0 8px;
+    background: var(--dsw-alias-label-caption);
+  }
+  .sss-summary {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--dsh-content-font-size-secondary, 13px);
+    line-height: calc(24px + var(--dsh-content-font-delta, 0px));
+  }
+  .sss-body { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 4px 4px; }
+  .sss-block {
+    overflow: hidden;
+    border: 0.5px solid var(--dsw-alias-border-l1);
+    border-radius: var(--dsw-radius-lg);
+    background: var(--dsw-alias-markdown-code-block);
+  }
+  .sss-header {
+    padding: 8px 12px;
+    border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+    background: var(--dsw-alias-markdown-code-block-banner);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 16px;
+    color: var(--dsw-alias-label-caption);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .sss-pre {
+    max-height: 220px;
+    margin: 0;
+    padding: 10px 12px 12px;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font: var(--dsw-font-markdown-code-block-small);
+    color: var(--dsw-alias-label-secondary);
+  }
+  .sss-inspect {
+    display: inline-flex;
+    align-self: flex-start;
+    align-items: center;
+    gap: 4px;
+    margin: 2px 0 2px 2px;
+    padding: 2px 8px;
+    border: 0.5px solid var(--dsw-alias-border-l4);
+    border-radius: 999px;
+    background: var(--dsw-alias-bg-base);
+    color: var(--dsw-alias-label-secondary);
+    font-size: 11px;
+    line-height: 16px;
+  }
+</style>
+<div class="sss-card" data-state="ok">
+  <div class="sss-row">
+    <span class="sss-leading">
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+        <circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"></circle>
+        <path d="M10.5 10.5L14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>
+      </svg>
+    </span>
+    <span class="sss-title">Searched</span>
+    <span class="sss-separator" aria-hidden="true"></span>
+    <span class="sss-summary">DeepSeek Harness plugin market</span>
+  </div>
+</div>
+<div class="sss-gap"></div>
+<div class="sss-card" data-state="ok">
+  <div class="sss-row">
+    <span class="sss-leading">
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+        <path d="M4 6.5l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path>
+      </svg>
+    </span>
+    <span class="sss-title">Searched</span>
+    <span class="sss-separator" aria-hidden="true"></span>
+    <span class="sss-summary">DeepSeek Harness plugin market</span>
+  </div>
+  <div class="sss-body">
+    <section class="sss-block">
+      <div class="sss-header">Request</div>
+      <pre class="sss-pre">{
+  "query": "DeepSeek Harness plugin market",
+  "limit": 2
+}</pre>
+    </section>
+    <section class="sss-block">
+      <div class="sss-header">Result</div>
+      <pre class="sss-pre">https://dshmarket.com/
+dsh-market — the plugin market inside DeepSeek Harness
+
+https://github.com/dsh-market/dsh-market
+The plugin market inside DeepSeek Harness: browse, search,
+and one-click install community plugins.</pre>
+    </section>
+    <button class="sss-inspect" type="button">Inspect</button>
+  </div>
+</div>

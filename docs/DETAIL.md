@@ -35,6 +35,12 @@ Searching happens in a real browser session with a persistent profile under the
 DSH home directory. The server does not keep its own internet index; Google does
 the indexing and the server does the reading afterwards.
 
+## Tool rows
+
+Each call in the Harness conversation carries a search glyph and the actual query
+or URL in its collapsed row. Expanding the row shows the request and the returned
+result. The row is registered by the bundle's browser half.
+
 ## Configuration
 
 The registered row has no configuration of its own, so the server runs with its
