@@ -17,11 +17,11 @@ window.__ModuleLoader__.load({
     const RAW_TOOLS = ['search', 'search_parallel', 'extract', 'scholar_search', 'health'];
 
     const LABELS = {
-      search: { running: 'Searching', ok: 'Searched', error: 'Search failed', stopped: 'Search stopped' },
-      search_parallel: { running: 'Searching', ok: 'Searched', error: 'Search failed', stopped: 'Search stopped' },
+      search: { running: 'Searching using Google search', ok: 'Searched using Google search', error: 'Google search failed', stopped: 'Google search stopped' },
+      search_parallel: { running: 'Searching using Google search', ok: 'Searched using Google search', error: 'Google search failed', stopped: 'Google search stopped' },
       extract: { running: 'Reading page', ok: 'Read page', error: 'Page read failed', stopped: 'Page read stopped' },
-      scholar_search: { running: 'Searching papers', ok: 'Searched papers', error: 'Paper search failed', stopped: 'Paper search stopped' },
-      health: { running: 'Checking server', ok: 'Server check', error: 'Server check failed', stopped: 'Server check stopped' },
+      scholar_search: { running: 'Searching using Google Scholar', ok: 'Searched using Google Scholar', error: 'Scholar search failed', stopped: 'Scholar search stopped' },
+      health: { running: 'Checking MCP server', ok: 'MCP server check', error: 'MCP server check failed', stopped: 'MCP server check stopped' },
     };
 
     const CSS = `
@@ -229,30 +229,20 @@ window.__ModuleLoader__.load({
       return typeof value === 'string' ? value : '';
     }
 
-    function querySummary(args) {
-      if (args === null) return '';
-      const queries = Array.isArray(args.queries)
-        ? args.queries.filter(value => typeof value === 'string' && value !== '')
-        : [];
-      if (queries.length === 1) return queries[0];
-      if (queries.length > 1) {
-        const visible = queries.slice(0, 2).join(' · ');
-        return queries.length > 2 ? `${visible} …` : visible;
-      }
-      return stringField(args, 'query');
-    }
-
     function summaryFor(raw, args) {
       if (raw === 'health') return 'server health';
       if (raw === 'search_parallel') {
         const queries = args !== null && Array.isArray(args.queries)
           ? args.queries.filter(value => typeof value === 'string' && value !== '')
           : [];
-        if (queries.length > 1) return `${queries.length} queries · ${querySummary(args)}`;
-        return querySummary(args);
+        if (queries.length === 1) return queries[0];
+        if (queries.length > 1) {
+          const visible = queries.slice(0, 2).join(' · ');
+          return queries.length > 2 ? `${queries.length} queries · ${visible} …` : `${queries.length} queries · ${visible}`;
+        }
       }
       if (raw === 'extract') return stringField(args, 'url');
-      return querySummary(args);
+      return stringField(args, 'query');
     }
 
     function titleFor(raw, state) {
