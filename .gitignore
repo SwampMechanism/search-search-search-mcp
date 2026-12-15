@@ -16,5 +16,8 @@ third_party/search-engine/build.backup-*/
 Thumbs.db
 desktop.ini
 
-# Unpacked benchmark attachments (the archives themselves are tracked)
-benchmarks/gaia/files/extract_*/
+# GAIA data and per-question evaluation outputs must stay local.
+/benchmarks/gaia/*.json
+/benchmarks/gaia/*.jsonl
+/benchmarks/gaia/files/
+/benchmarks/gaia/__pycache__/

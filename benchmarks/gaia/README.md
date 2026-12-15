@@ -19,8 +19,8 @@ limiter (4 requests per minute in this run; the current default is ten) and answ
 checks locally, so a full pass takes hours of wall clock rather than minutes. That is
 expected, not a failure mode.
 
-Nothing about the questions is fed back into the retrieval: the gold answers stay on disk and
-are only used by the grader.
+The intended protocol keeps gold answers on disk for the grader only, out of the
+agent's retrieval context. See the historical-run caveat below.
 
 ## Model and settings
 
@@ -44,17 +44,25 @@ Surf + DeepSeek V4.1 Flash" but does not publish generation parameters or eviden
 handling, so this is a comparison between two runs of the same benchmark, not two
 runs under identical conditions.
 
-## Data
+## Data (local only)
 
-`gaia-benchmark/GAIA` is gated on the Hugging Face Hub, so the validation metadata is pulled
-from a public mirror (`cmriat/gaia`), which carries the full 165-row validation split in the
-official composition (53 level 1, 86 level 2, 26 level 3), and the seven Level 3 attachments from
-another public mirror of the same repository layout (`evatan/GAIA`).
+The official [GAIA dataset](https://huggingface.co/datasets/gaia-benchmark/GAIA) is gated
+to protect questions and reference answers from indexing. Accept the dataset access terms
+on Hugging Face, then authenticate with a read token for that dataset:
 
-- `fetch_gaia.ps1`: fetches the metadata, writes `gaia-level3.json`, downloads attachments.
-- `validation-rows.json`: cached copy of the 165 validation rows.
-- `gaia-level3.json`: the 26 Level 3 questions with gold answers (grader input).
-- `files/`: the seven attachments (jsonld, zip, three xlsx, csv, jpg).
+```sh
+python -m pip install huggingface_hub pyarrow
+hf auth login
+python fetch_gaia.py
+```
+
+Run these commands from this directory. The PowerShell entry point
+`pwsh -File fetch_gaia.ps1` calls the same Python downloader.
+It fetches only the 2023 Level 3 validation metadata and required attachments
+from the official source, using your own credentials. The local
+`gaia-level3.json` is the grader input, and `files/` contains attachments.
+Both, along with per-question model outputs and grading reports, are Git-ignored.
+Do not publish these files or their contents; share only aggregate metrics.
 
 ## Grading
 
@@ -83,32 +91,23 @@ answered earlier the same day by the probe runs (no hard block at any point).
 | semantic score (manual review) | 25/26 (96.15%) |
 | upstream README claim | 22/26 (84.62%) |
 
-The two misses:
-
-- `c526d8d6` (Michaelis-Menten velocity): answered `0.0429`, gold `0.0424`. The agent picked the
-  wrong form of the paper's final equation, which for these random data collapses the velocity
-  to roughly the catalytic constant. Genuinely wrong, not a formatting problem.
-- `0512426f` (YouTube 360 VR video): answered `100 million`, gold `100000000`. Correct value,
-  different notation; GAIA's quasi-exact matcher counts it as a miss, a human would not.
-
-Both were reachable: every other question matched exactly, including the seven attachment
-questions and the four questions whose primary sources (Collins, AMS, Dayton Art Institute,
-Ruffwear) answer HTTP 403 to this environment.
+One strict miss was a substantive error; the other was an equivalent numeric
+answer expressed in a different notation. Per-question answers, gold labels
+and notes are not published.
 
 Honest caveats:
 
-- Several agents used a public mirror of the same dev split (WebThinker `dev.json`, a GAIA
-  Space JSONL, the `adk-gaia` results file) to check an answer whose primary source was blocked
-  by 401/403 or a visitor check. The split is public, so this is allowed, but it is less blind
-  than a run that never sees the key. The retrieval work still happened; the mirror mostly
-  confirmed what the agent had already found.
+- In the historical run, several agents consulted indexed validation-set mirrors
+  when primary sources were blocked. Consequently the recorded score is not a clean
+  blind evaluation and may be affected by answer leakage. Future runs must not
+  consult answer keys, benchmark mirrors or previously graded outputs during retrieval.
 - The comparison with upstream is not perfectly controlled: their runner's evidence handling is
   not published, ours hands attachments to the agent as local files.
 
 ## Re-running
 
-1. `pwsh -File fetch_gaia.ps1` (only needed once; the file cache makes it a no-op afterwards).
-2. Start the run: one agent per question, four at a time, printing the collected JSON.
+1. Authenticate and run `python fetch_gaia.py` as described in Data (local only).
+2. Start the run: one agent per question, four at a time, saving answers locally to `gaia-answers.json` without giving agents access to the gold labels.
 3. `node grade.mjs gaia-answers.json`.
 
 A full pass is a few hours of background work on this machine because of the request limiter.
