@@ -1,5 +1,6 @@
 import { detectBlock, dismissConsent } from './browser.js';
 import { canonicalUrl } from './linkDiscovery.js';
+import { continueGoogleVerification } from './googleVerify.js';
 import { appendFileSync } from 'node:fs';
 export function logDebug(message) {
     // [debug-log] The resolver trace is opt-in: without SURF_DEBUG_LOG nothing is
@@ -20,6 +21,12 @@ import { degradationVotes } from './triage.js';
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const rand = (a, b) => a + Math.random() * (b - a);
 const SELECT_ALL = process.platform === 'darwin' ? 'Meta+A' : 'Control+A';
+const GOOGLE_VERIFY_WAIT_MS = Math.min(Math.max(Number(process.env.SURF_VERIFY_WAIT_MS ?? 45_000) || 45_000, 1_000), 120_000);
+function logVerification(stage, outcome) {
+    if (!outcome.seen)
+        return;
+    logDebug(`[google-verify] ${stage} delay=${outcome.delayMs}ms auto=${outcome.autoContinueMs}ms clicked=${outcome.clicked} waited=${outcome.elapsedMs}ms stillShowing=${outcome.active}`);
+}
 export class CaptchaError extends Error {
     userAction;
     constructor(stage, userAction) {
@@ -239,6 +246,13 @@ export async function resolveGoogleResultViaPage(page, value) {
         }
         catch { /* navigation failure still leaves the page usable */ }
         const gotoMs = Date.now() - gotoStarted;
+        // [google-verify] The opaque token now commonly lands on a localized
+        // "Verifying your request" countdown instead of a redirect notice. The
+        // button enables after delayMillis and resumes the hop; wait for it and
+        // click when it is enabled. With autoContinueMillis > 0 the page may
+        // navigate by itself first; either way the marker disappearing ends this.
+        const verification = await continueGoogleVerification(page, { timeoutMs: GOOGLE_VERIFY_WAIT_MS });
+        logVerification('redirect', verification);
         // The notice page redirects through script when it cannot answer a plain 302.
         // A fixed wait dominated link resolution: the notice page usually shows its
         // destination anchor at once, so poll for either outcome and stop as soon as
@@ -464,6 +478,11 @@ export async function search(page, query, limit = 10, opts = {}) {
         waitErr = e;
     }
     await page.waitForLoadState('domcontentloaded', { timeout: 5_000 }).catch(() => { });
+    // [google-verify] A throttled SERP navigation can open with the localized
+    // verification countdown. Resume it before waiting for result selectors;
+    // otherwise those selectors time out and the parse sees an empty page.
+    const verification = await continueGoogleVerification(page, { timeoutMs: GOOGLE_VERIFY_WAIT_MS });
+    logVerification('serp', verification);
     await page.waitForSelector('h3, #search, [id="rso"]', { timeout: 8_000 }).catch(() => { });
     mark('enter');
     await ensureUnblocked(page, 'after-search');
@@ -489,6 +508,7 @@ export async function search(page, query, limit = 10, opts = {}) {
                     : new URL(`https://www.google.com/search?q=${encodeURIComponent(query)}&hl=en`);
                 next.searchParams.set('start', String(pageNo * 10));
                 await page.goto(next.href, { waitUntil: 'domcontentloaded', timeout: navTimeout }).catch(() => { });
+                logVerification(`serp-page-${pageNo + 1}`, await continueGoogleVerification(page, { timeoutMs: GOOGLE_VERIFY_WAIT_MS }));
                 await page.waitForSelector('h3, #rso', { timeout: 8_000 }).catch(() => { });
                 await ensureUnblocked(page, 'after-search');
                 await sleep(rand(250, 800));
@@ -602,15 +622,16 @@ export async function pickAndScoreResults(page, limit, opts = {}) {
         // Google is still swapping in a challenge page, a consent gate or a
         // redirect stub. Retry the parse once after a pause before answering empty.
         if (!opts.__emptyRetried) {
-            // [serp-verify-poll] Google answers throttled requests with a
-            // "Verifying your request" interstitial: no headings, no /sorry marker,
-            // and it flips to the real SERP by itself after a few seconds. Poll for
-            // headings instead of parsing once and calling the page empty.
-            const verifying = await page.evaluate(() => /Verifying your request/i.test(document.body?.innerText ?? '')).catch(() => false);
-            const waitMs = verifying ? 22_000 : 1_600;
+            // [serp-verify-poll] Catch an interstitial that appeared after the
+            // post-navigation check. It is identified by its script, not by an
+            // English phrase: Google localizes the visible countdown. Once it
+            // clears, give the real SERP a normal render window before retrying.
+            const verification = await continueGoogleVerification(page, { timeoutMs: GOOGLE_VERIFY_WAIT_MS });
+            logVerification('serp-late', verification);
+            const waitMs = verification.seen ? 8_000 : 1_600;
             const startedAt = Date.now();
             while (Date.now() - startedAt < waitMs) {
-                await sleep(900);
+                await sleep(300);
                 const headings = await page.evaluate(() => document.querySelectorAll('h3').length).catch(() => 0);
                 if (headings > 0)
                     break;
@@ -742,7 +763,11 @@ export async function pickAndScoreResults(page, limit, opts = {}) {
     // meeting the notice page must not turn one search into a twenty-second call, so
     // whatever is left over is reported as deferred rather than waited for.
     const VERIFY_STREAK_STOP = 3;
-    const RESOLVE_BUDGET_MS = Math.min(Math.max(Number(process.env.SURF_RESOLVE_BUDGET_MS ?? 20_000) || 20_000, 1_000), 120_000);
+    // [google-verify] A verification countdown can run for ~12 s before its
+    // Continue button enables, and several redirected links can queue behind
+    // one another at the configured concurrency. Keep enough budget to wait
+    // them out instead of deferring links the moment a countdown appears.
+    const RESOLVE_BUDGET_MS = Math.min(Math.max(Number(process.env.SURF_RESOLVE_BUDGET_MS ?? 90_000) || 90_000, 1_000), 120_000);
     let verificationStreak = 0;
     const workers = Array.from({ length: Math.min(CONCURRENCY, accepted.length) }, async (_, workerIndex) => {
         let tab = page;
@@ -778,11 +803,7 @@ export async function pickAndScoreResults(page, limit, opts = {}) {
     });
     await Promise.all(workers);
     const attemptedTargets = outcomeById.filter((outcome) => outcome !== undefined).length;
-    if (attemptedTargets < accepted.length) {
-        const skipped = accepted.length - attemptedTargets;
-        unresolved += skipped;
-        resolutionFailures.set('resolution_deferred', skipped);
-    }
+    const skippedTargets = accepted.length - attemptedTargets;
     for (let index = 0; index < accepted.length && results.length < limit; index++) {
         const outcome = outcomeById[index];
         if (outcome === undefined)
@@ -794,6 +815,14 @@ export async function pickAndScoreResults(page, limit, opts = {}) {
             continue;
         }
         results.push({ ...accepted[index], url: outcome.url });
+    }
+    // Workers stop as soon as enough targets resolved. The untouched tail is only
+    // deferred work when the result set is still short of the requested limit;
+    // counting it as failed made a complete search report itself degraded.
+    if (skippedTargets > 0 && results.length < limit) {
+        const deferred = Math.min(skippedTargets, limit - results.length);
+        unresolved += deferred;
+        resolutionFailures.set('resolution_deferred', (resolutionFailures.get('resolution_deferred') ?? 0) + deferred);
     }
     if (accepted.length > 0 && results.length === 0) {
         throw new Error(`parser stale: ${accepted.length} result targets could not be resolved`);

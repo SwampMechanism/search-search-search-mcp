@@ -75,12 +75,13 @@
           SURF_IDLE_CLOSE_MS: '300000'
           SURF_NAV_TIMEOUT_MS: '24000'
           # Link resolution: parallel workers, spacing between redirect hits, and
-          # the wall-clock budget one search may spend on it. Google answers about
-          # four or five signed redirects in a row, then switches to its notice
-          # page; deferred links are reported instead of stretched into a long call.
+          # the wall-clock budget one search may spend on it. Google sometimes
+          # serves a verification countdown instead of redirecting; it is waited
+          # out and Continued. Only links unresolved at the budget are deferred.
           SURF_RESOLVE_CONCURRENCY: '3'
           SURF_RESOLVE_GATE_MS: '300'
-          SURF_RESOLVE_BUDGET_MS: '7000'
+          SURF_RESOLVE_BUDGET_MS: '90000'
+          SURF_VERIFY_WAIT_MS: '45000'
           # Our own politeness limiter, not Google's. Ten a minute is upstream's
           # default; an over-budget call waits here instead of failing, which is
           # the same traffic merely spaced out.

@@ -33,15 +33,17 @@ gives exactly the table below.
 
 ## Delta against upstream 1.1.8
 
-Modified files: **12**, `+1024` / `−108` lines, **no upstream file removed**.
+Modified files: **13**, `+1045` / `−100` lines, **no upstream file removed**.
+Files added: **4** (`+1021` lines of JavaScript and a binary model, plus the new
+`googleVerify.js` helper below).
 
 | File | + | − | What changed |
 |---|---:|---:|---|
-| `build/search.js` | 536 | 34 | `[notice-unwrap]` redirect-notice unwrapping, `[resolve-poll]` / `[resolve-poll-early]` / `[resolve-timing]` session-bound link resolution, `[resolve-cookies]` cookie-carrying fetch attempt, `[resolve-gate]` / `[verify-breaker]` / `[resolve-budget]` paced and bounded resolution, `[verify-fastfail]`, `[resolution-fanout]` bounded resolution parallelism, `[resolution-summary]` / `[search-timing]` latency attribution, `[debug-log]` opt-in trace, `[serp-pages]` opt-in multi-page SERP walking, `[meta-accurate]` truthful session token accounting |
+| `build/search.js` | 557 | 26 | `[notice-unwrap]` redirect-notice unwrapping, `[resolve-poll]` / `[resolve-poll-early]` / `[resolve-timing]` session-bound link resolution, `[resolve-cookies]` cookie-carrying fetch attempt, `[resolve-gate]` / `[verify-breaker]` / `[resolve-budget]` paced and bounded resolution, `[verify-fastfail]`, `[resolution-fanout]` bounded resolution parallelism, `[resolution-summary]` / `[search-timing]` latency attribution, `[debug-log]` opt-in trace, `[serp-pages]` opt-in multi-page SERP walking, `[meta-accurate]` truthful session token accounting, `[google-verify]` localized verification countdown wait and Continue click on SERP and redirect hops, with a longer resolution budget |
 | `build/captchaRecover.js` | 207 | 14 | `[captcha-auto]` solver loop inside the recovery window (off unless `SURF_CAPTCHA_AUTO=on`), `[captcha-human]` third tier, `[captcha-hard-block]` detection, `[captcha-hidden]`, `[captcha-seed-url]`, `[recovery-success]` |
 | `build/agent.js` | 67 | 9 | `[serp-pages]` agent-level depth parameter, `[cross-query-dedupe]`, `[degraded-ttl]`, `[empty-cache]`, `[scholar-empty-cache]`, `[search-timing]` phase attribution, limiter wait budget wiring and its `health` field |
 | `build/config.js` | 5 | 1 | `[rate-wait]` configurable limiter wait budget (`SURF_RATE_LIMIT_WAIT_MS`, zero restores reject-only behaviour), `[research-off]` project memory off unless `SURF_RESEARCH=true` instead of upstream's default-on |
-| `build/index.js` | 59 | 13 | `[captcha-wait]`, `[captcha-single-recovery]`, `[link-discovery]`, `[name]` server identity and instruction line use the project name |
+| `build/index.js` | 58 | 12 | `[captcha-wait]`, `[captcha-single-recovery]`, `[link-discovery]`, `[name]` server identity and instruction line use the project name |
 | `build/extract.js` | 38 | 8 | outbound-link extraction (anchor text plus typed link classification) in the PDF and native-browser branches |
 | `build/bootstrap-auto.js` | 34 | 15 | `[bootstrap-captcha]` first-run profile bootstrap |
 | `build/nativeBrowser.js` | 27 | 1 | `[serp-pages]` depth on the native-browser path, shared `canonicalUrl` |
@@ -49,14 +51,16 @@ Modified files: **12**, `+1024` / `−108` lines, **no upstream file removed**.
 | `build/researchRequirements.js` | 17 | 6 | missing-vs-degraded requirement assessment (a failed or empty retrieval is reported as degraded, never silently missing) |
 | `build/parse.js` | 9 | 0 | extra anchor selectors for result-page parsing |
 | `build/nativeBrowserBroker.js` | 2 | 2 | shared `canonicalUrl` |
+| `build/version.js` | 1 | 1 | package identity and version |
 
-New files added by this project (**+1021 lines** of JavaScript, plus the model):
+New files added by this project (**+1103 lines** of JavaScript, plus the model):
 
 | File | Lines | Purpose |
 |---|---:|---|
 | `build/captchaAuto.js` | 613 | free local CAPTCHA solver: challenge detection, tile-grid extraction, cascade over stealth → local classifier → optional LAN vision endpoint → human tier |
 | `build/linkDiscovery.js` | 225 | typed outbound-link discovery used by `extract` |
 | `build/captchaClassify.js` | 183 | ONNX classifier wrapper (3x3 grid → tile classes) |
+| `build/googleVerify.js` | 82 | `[google-verify]` locale-independent detection of Google's countdown interstitial and bounded waiting/clicking of its enabled Continue button |
 | `build/models/recaptcha_classifier.onnx` | 20,402,226 bytes | yolov8s-cls classifier, AGPL-3.0 (trained with the Ultralytics toolkit), from `cateyelow/recaptcha_ia_solver` |
 
 ## Behavior changes that matter to callers

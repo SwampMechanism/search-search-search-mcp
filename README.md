@@ -46,7 +46,8 @@ Google returns `/url` and `/goto` tokens rather than direct addresses.
 - tokens are resolved inside the browser session that ran the search, with its
   cookies, bounded concurrency and a time budget.
 - redirect notice pages are unwrapped to their destination.
-- a verification page stops resolution early instead of spending the whole budget.
+- a localized Google verification countdown is waited out and its Continue button is
+  clicked once enabled, then the same link is resolved instead of being dropped.
 - a link that does not resolve is reported as unresolved, and the totals count only
   what was actually read.
 
@@ -123,6 +124,12 @@ A notice page with no challenge widget at all is treated as a hard block and
 reported, not waited out. On a headless host set `SURF_CAPTCHA_HEADLESS=on`; a
 challenge then ends the call. The classifier clears ordinary 3x3 grids. A dynamic
 4x4 chain can outlast it and needs the vision endpoint or a person.
+
+The separate "Verifying your request" countdown on a SERP or a Google redirect is
+not a CAPTCHA. Its text is localized, but it enables a Continue button after a
+pause and resumes the request. Search waits for that button and clicks it, up to
+`SURF_VERIFY_WAIT_MS` (45 seconds by default) per page, so slow verification does
+not turn into an empty answer or an unresolved link.
 
 ## Install
 
@@ -229,7 +236,7 @@ npm run test:live     # live Google, including a possible visitor check
 npm run test:captcha  # the solver against a cold profile
 ```
 
-`npm test` passes locally with 22, 19 and 18 checks and runs in CI. The live
+`npm test` passes locally with 12, 22, 19 and 18 checks and runs in CI. The live
 probes open a throwaway profile, so Google often challenges them on purpose, which
 is what they test.
 
