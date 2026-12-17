@@ -151,7 +151,9 @@ The updater verifies the GitHub asset digest, saves the versioned tarball under
 the profile's `vendor/`, pins `file:vendor/...tgz` in its `package.json` and lockfile,
 replaces the installed package files without touching pnpm-owned `node_modules`,
 waits for Harness to respawn the search MCP child, and reloads its bundle so the
-Plugins page replaces the cached version and source with the new release. It uses Node.js built-ins;
+Plugins page replaces the cached version and source with the new release. The reload
+is triggered by a versioned YAML comment appended to the profile patch, which makes
+Harness HMR recompose the changed bundle. It uses Node.js built-ins;
 the pnpm bundle shipped with Harness only rewrites the lockfile offline. This keeps
 the installed runtime dependencies while future package updates come from GitHub.
 On Windows the included `DSH Search GitHub Update` scheduled task checks at logon
@@ -262,7 +264,7 @@ npm run test:live     # live Google, including a possible visitor check
 npm run test:captcha  # the solver against a cold profile
 ```
 
-`npm test` passes locally with 12, 22, 19, 11, 18 and 10 checks and runs in CI. The live
+`npm test` passes locally with 12, 22, 19, 12, 18 and 10 checks and runs in CI. The live
 probes open a throwaway profile, so Google often challenges them on purpose, which
 is what they test.
 

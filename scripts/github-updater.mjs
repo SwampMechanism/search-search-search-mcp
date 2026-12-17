@@ -128,6 +128,25 @@ export function syncPackageTree(source, target) {
   syncDirectory(source, target)
 }
 
+/**
+ * Append a version marker to the profile patch so HMR recomposes the profile.
+ *
+ * HMR watches patch files by content and then reloads changed bundle modules.
+ * Without recomposition the Host keeps the old bundle module loaded, and the
+ * Plugins page never receives the `plugin-manager/changed` notification that
+ * the new bundle emits on activation. The line is a YAML comment and changes
+ * no configuration. It is idempotent for a given version.
+ */
+export function markProfileForRecomposition(patchPath, version) {
+  if (!existsSync(patchPath)) return false
+  const text = readFileSync(patchPath, 'utf8')
+  const marker = `# ${PACKAGE_NAME} GitHub update ${version}`
+  if (text.split(/\r?\n/).includes(marker)) return false
+  const separator = text.length === 0 || text.endsWith('\n') ? '' : '\n'
+  writeFileSync(patchPath, `${text}${separator}${marker}\n`, 'utf8')
+  return true
+}
+
 function parseArguments(argv) {
   const options = {
     profile: 'desktop', profileDir: undefined, check: false, restart: true, json: false, pnpm: undefined, help: false,
@@ -324,6 +343,9 @@ async function main(argv) {
     const resultingVersion = JSON.parse(readFileSync(path.join(installedDirectory, 'package.json'), 'utf8')).version
     if (resultingVersion !== remoteVersion) throw new Error(`Installed package reports ${resultingVersion}, expected ${remoteVersion}`)
     result.installedVersion = resultingVersion
+    // Changing the patch content makes the Host's HMR watcher recompose the
+    // bundle. The new index.js then announces the inventory change to clients.
+    result.profileRecomposeMarker = markProfileForRecomposition(path.join(profile, 'cordis.patch.yml'), remoteVersion)
     if (options.restart) {
       result.restart = restartSearchProcess(installedDirectory)
       if (result.restart.confirmed === false && result.restart.previousPids.length > 0) {

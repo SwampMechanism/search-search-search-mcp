@@ -4,7 +4,7 @@ import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wri
 import os from 'node:os'
 import path from 'node:path'
 import {
-  CHECKSUM_ASSET, RELEASE_ASSET, compareVersions, parseVersion, selectReleaseAsset, sha256File, syncPackageTree,
+  CHECKSUM_ASSET, RELEASE_ASSET, compareVersions, markProfileForRecomposition, parseVersion, selectReleaseAsset, sha256File, syncPackageTree,
 } from '../scripts/github-updater.mjs'
 import { announceBundleRefresh } from '../index.js'
 
@@ -119,9 +119,26 @@ check('bundle activation announces the inventory change that refreshes Plugins',
   announceBundleRefresh({ emit(name, payload) { events.push([name, payload]) } })
   assert.deepEqual(events, [['plugin-manager/changed', { reason: 'install' }]])
 })
+check('profile patch marker triggers recomposition once without changing YAML', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'sss-updater-patch-'))
+  try {
+    const patch = path.join(root, 'cordis.patch.yml')
+    const original = '- insert:\n    - id: example\n      name: example-plugin\n'
+    writeFileSync(patch, original)
+    assert.equal(markProfileForRecomposition(patch, '9.8.7'), true)
+    const marked = readFileSync(patch, 'utf8')
+    assert.ok(marked.startsWith(original))
+    assert.equal(marked.trimEnd().split('\n').at(-1), '# search-search-search-mcp GitHub update 9.8.7')
+    assert.equal(markProfileForRecomposition(patch, '9.8.7'), false)
+    assert.equal(readFileSync(patch, 'utf8'), marked)
+    assert.equal(markProfileForRecomposition(path.join(root, 'missing.yml'), '9.8.7'), false)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
 
 if (process.exitCode) {
-  console.error(`github updater: ${passed}/11 checks passed`)
+  console.error(`github updater: ${passed}/12 checks passed`)
 } else {
-  console.log(`github updater: ${passed}/11 checks passed`)
+  console.log(`github updater: ${passed}/12 checks passed`)
 }
