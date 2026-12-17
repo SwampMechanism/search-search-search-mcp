@@ -6,6 +6,7 @@ import path from 'node:path'
 import {
   CHECKSUM_ASSET, RELEASE_ASSET, compareVersions, parseVersion, selectReleaseAsset, sha256File, syncPackageTree,
 } from '../scripts/github-updater.mjs'
+import { announceBundleRefresh } from '../index.js'
 
 let passed = 0
 function check(name, fn) {
@@ -113,9 +114,14 @@ check('package sync unlinks hardlinks instead of mutating the pnpm store', () =>
     rmSync(root, { recursive: true, force: true })
   }
 })
+check('bundle activation announces the inventory change that refreshes Plugins', () => {
+  const events = []
+  announceBundleRefresh({ emit(name, payload) { events.push([name, payload]) } })
+  assert.deepEqual(events, [['plugin-manager/changed', { reason: 'install' }]])
+})
 
 if (process.exitCode) {
-  console.error(`github updater: ${passed}/10 checks passed`)
+  console.error(`github updater: ${passed}/11 checks passed`)
 } else {
-  console.log(`github updater: ${passed}/10 checks passed`)
+  console.log(`github updater: ${passed}/11 checks passed`)
 }

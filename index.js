@@ -20,6 +20,19 @@ const cliPath = path.join(packageRoot, 'third_party', 'search-engine', 'build', 
 export const name = 'search-search-search-mcp'
 export const inject = ['mcpManager']
 
+/**
+ * Tell connected Harness clients that the installed bundle inventory changed.
+ *
+ * The updater replaces package files outside the plugin manager's own install
+ * action, so no `plugin-manager/changed` event is emitted by that action. The
+ * Plugins page otherwise keeps showing its cached package version and source.
+ * This bundle is reloaded by Harness when its files change; announcing here
+ * makes that reload refresh the page without a manual Refresh click.
+ */
+export function announceBundleRefresh(ctx) {
+  ctx.emit('plugin-manager/changed', { reason: 'install' })
+}
+
 const SYSTEM_CHROME = {
   win32: [
     'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
@@ -119,4 +132,6 @@ export function apply(ctx, config = {}) {
     startupTimeoutMs: config.startupTimeoutMs ?? 30_000,
     toolCallTimeoutMs: config.toolCallTimeoutMs ?? 320_000,
   }))
+
+  announceBundleRefresh(ctx)
 }
