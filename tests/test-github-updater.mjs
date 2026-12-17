@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import {
+  CHECKSUM_ASSET, RELEASE_ASSET, compareVersions, parseVersion, selectReleaseAsset, sha256File, syncPackageTree,
+} from '../scripts/github-updater.mjs'
+
+let passed = 0
+function check(name, fn) {
+  try {
+    fn()
+    passed += 1
+    console.log(`  ok ${passed} - ${name}`)
+  } catch (error) {
+    console.error(`  FAIL ${name}: ${error.message}`)
+    process.exitCode = 1
+  }
+}
+
+check('release versions parse with or without a tag prefix', () => {
+  assert.deepEqual(parseVersion('v0.1.4').core, [0, 1, 4])
+  assert.deepEqual(parseVersion('2.3.1-rc.2').prerelease, ['rc', '2'])
+  assert.throws(() => parseVersion('latest'), /Unsupported version/)
+})
+check('newer patch and minor releases compare greater', () => {
+  assert.equal(compareVersions('v0.1.4', '0.1.3'), 1)
+  assert.equal(compareVersions('0.2.0', '0.1.99'), 1)
+  assert.equal(compareVersions('1.0.0', '0.9.9'), 1)
+})
+check('same release is equal and older is lower', () => {
+  assert.equal(compareVersions('0.1.4', 'v0.1.4'), 0)
+  assert.equal(compareVersions('0.1.3', '0.1.4'), -1)
+})
+check('stable release sorts above its prerelease', () => {
+  assert.equal(compareVersions('0.1.4', '0.1.4-rc.1'), 1)
+  assert.equal(compareVersions('0.1.4-rc.2', '0.1.4-rc.10'), -1)
+  assert.equal(compareVersions('0.1.4-beta.1', '0.1.4-alpha.9'), 1)
+})
+check('stable-named asset is selected from a real-shaped release', () => {
+  const asset = { name: RELEASE_ASSET, digest: 'sha256:abc', browser_download_url: 'https://example.invalid/asset' }
+  const release = { tag_name: 'v0.1.4', assets: [{ name: CHECKSUM_ASSET }, asset, { name: 'versioned.tgz' }] }
+  assert.equal(selectReleaseAsset(release), asset)
+})
+check('release without the stable asset is rejected', () => {
+  assert.throws(() => selectReleaseAsset({ tag_name: 'v0.1.4', assets: [{ name: 'other.tgz' }] }), /has no search-search-search-mcp\.tgz/)
+  assert.throws(() => selectReleaseAsset(null), /no release/)
+})
+
+check('SHA-256 matches an independent digest', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'sss-updater-digest-'))
+  try {
+    const file = path.join(root, 'asset.tgz')
+    const bytes = Buffer.from('search-search-search release bytes\n')
+    writeFileSync(file, bytes)
+    assert.equal(sha256File(file), createHash('sha256').update(bytes).digest('hex'))
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+check('package sync replaces changed files, adds nested files and removes stale files', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'sss-updater-sync-'))
+  try {
+    const source = path.join(root, 'release')
+    const target = path.join(root, 'installed')
+    mkdirSync(path.join(source, 'build', 'new'), { recursive: true })
+    mkdirSync(path.join(target, 'build', 'old'), { recursive: true })
+    writeFileSync(path.join(source, 'package.json'), '{"version":"0.2.0"}\n')
+    writeFileSync(path.join(source, 'build', 'search.js'), 'export const fixed = true\n')
+    writeFileSync(path.join(source, 'build', 'new', 'googleVerify.js'), 'export const verify = true\n')
+    writeFileSync(path.join(target, 'build', 'search.js'), 'old\n')
+    writeFileSync(path.join(target, 'build', 'old', 'stale.js'), 'stale\n')
+    syncPackageTree(source, target)
+    assert.equal(readFileSync(path.join(target, 'build', 'search.js'), 'utf8'), 'export const fixed = true\n')
+    assert.equal(readFileSync(path.join(target, 'build', 'new', 'googleVerify.js'), 'utf8'), 'export const verify = true\n')
+    assert.equal(existsSync(path.join(target, 'build', 'old')), false)
+    assert.equal(JSON.parse(readFileSync(path.join(target, 'package.json'), 'utf8')).version, '0.2.0')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+check('package sync preserves installed node_modules owned by pnpm', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'sss-updater-deps-'))
+  try {
+    const source = path.join(root, 'release')
+    const target = path.join(root, 'installed')
+    mkdirSync(source, { recursive: true })
+    mkdirSync(path.join(target, 'node_modules', 'undici'), { recursive: true })
+    writeFileSync(path.join(source, 'package.json'), '{"version":"0.2.0"}\n')
+    writeFileSync(path.join(target, 'node_modules', 'undici', 'index.js'), 'dependency\n')
+    syncPackageTree(source, target)
+    assert.equal(readFileSync(path.join(target, 'node_modules', 'undici', 'index.js'), 'utf8'), 'dependency\n')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+check('package sync unlinks hardlinks instead of mutating the pnpm store', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'sss-updater-hardlink-'))
+  try {
+    const source = path.join(root, 'release')
+    const target = path.join(root, 'installed')
+    const store = path.join(root, 'store.js')
+    mkdirSync(source, { recursive: true })
+    mkdirSync(target, { recursive: true })
+    writeFileSync(store, 'original store content\n')
+    linkSync(store, path.join(target, 'search.js'))
+    writeFileSync(path.join(source, 'search.js'), 'new release content\n')
+    syncPackageTree(source, target)
+    assert.equal(readFileSync(path.join(target, 'search.js'), 'utf8'), 'new release content\n')
+    assert.equal(readFileSync(store, 'utf8'), 'original store content\n')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+if (process.exitCode) {
+  console.error(`github updater: ${passed}/10 checks passed`)
+} else {
+  console.log(`github updater: ${passed}/10 checks passed`)
+}

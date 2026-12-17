@@ -1,0 +1,55 @@
+name: github-release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    name: test and attach GitHub Release assets
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v4
+
+      - name: Set up node
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: third_party/search-engine/package-lock.json
+
+      - name: Install pinned dependencies
+        run: npm run install-deps
+
+      - name: Offline test suite
+        run: npm test
+
+      - name: Build release tarball and checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          npm pack --pack-destination dist
+          version=$(node -p "require('./package.json').version")
+          cp "dist/search-search-search-mcp-${version}.tgz" dist/search-search-search-mcp.tgz
+          cd dist
+          sha256sum search-search-search-mcp.tgz > search-search-search-mcp.tgz.sha256
+
+      - name: Upload stable GitHub Release asset
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          gh release upload "$GITHUB_REF_NAME" \
+            dist/search-search-search-mcp.tgz \
+            dist/search-search-search-mcp.tgz.sha256 \
+            "dist/search-search-search-mcp-${version}.tgz" \
+            --repo "$GITHUB_REPOSITORY" --clobber
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json url,assets

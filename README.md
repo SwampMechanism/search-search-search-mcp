@@ -1,13 +1,13 @@
 # Search Search Search MCP
 
 ![tests](https://github.com/SwampMechanism/search-search-search-mcp/actions/workflows/ci.yml/badge.svg)
-[![npm](https://img.shields.io/npm/v/search-search-search-mcp)](https://www.npmjs.com/package/search-search-search-mcp)
+[![GitHub release](https://img.shields.io/github/v/release/SwampMechanism/search-search-search-mcp)](https://github.com/SwampMechanism/search-search-search-mcp/releases/latest)
 
 A stdio MCP server for AI agents that searches Google in a real browser, reads the
 pages it finds and returns the text with the links it resolved.
 
 It can run as a plain stdio MCP server for any MCP-capable host or harness, and the
-same npm package is an installable DeepSeek Harness bundle.
+same package is an installable DeepSeek Harness bundle.
 
 It is not a search index. Google does the indexing; this server does the work that
 comes after a results page: resolving Google's redirect tokens, reading the pages,
@@ -133,7 +133,32 @@ not turn into an empty answer or an unresolved link.
 
 ## Install
 
-### npm
+### GitHub Releases (DeepSeek Harness)
+
+GitHub Releases are the release channel. The `github-release` workflow tests the
+tag and attaches `search-search-search-mcp.tgz` plus its SHA-256 checksum to the
+release; publishing to npm is not part of the workflow.
+
+An installed Harness profile updates itself from the latest release without an
+npm registry request:
+
+```powershell
+node scripts/github-updater.mjs --profile desktop --check   # report only
+node scripts/github-updater.mjs --profile desktop           # update and restart search MCP
+```
+
+The updater verifies the GitHub asset digest, saves the versioned tarball under
+the profile's `vendor/`, pins `file:vendor/...tgz` in its `package.json` and lockfile,
+replaces the installed package files without touching pnpm-owned `node_modules`,
+and waits for Harness to respawn the search MCP child. It uses Node.js built-ins;
+the pnpm bundle shipped with Harness only rewrites the lockfile offline. This keeps
+the installed runtime dependencies while future package updates come from GitHub.
+On Windows the included `DSH Search GitHub Update` scheduled task checks at logon
+and every six hours, and logs to `~/.dsh/search-search-search-updater.log`.
+
+### npm (legacy CLI)
+
+The npm registry still carries `0.1.2`; newer releases live only on GitHub Releases.
 
 ```powershell
 npx -y search-search-search-mcp --version
@@ -169,7 +194,7 @@ for Chromium and 20 MB for the classifier.
 ## Configure
 
 This is a plain stdio server. Any host that can spawn a process and pass it
-environment variables can run it. The npm command is:
+environment variables can run it. For the npm registry install, the command is:
 
 ```powershell
 npx -y search-search-search-mcp
@@ -215,7 +240,7 @@ instead. The key is the name that host will show. The tools are `search`,
 
 ### DeepSeek Harness
 
-The npm package is also an installable DSH bundle: `package.json` declares
+The package is also an installable DSH bundle: `package.json` declares
 `dsh.bundle` and [`cordis.patch.yml`](cordis.patch.yml) registers the server
 through the profile's MCP manager. The command path is derived from
 [`index.js`](index.js), so the same package works from a checkout or from npm.
@@ -236,7 +261,7 @@ npm run test:live     # live Google, including a possible visitor check
 npm run test:captcha  # the solver against a cold profile
 ```
 
-`npm test` passes locally with 12, 22, 19 and 18 checks and runs in CI. The live
+`npm test` passes locally with 12, 22, 19, 10, 18 and 10 checks and runs in CI. The live
 probes open a throwaway profile, so Google often challenges them on purpose, which
 is what they test.
 

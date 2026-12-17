@@ -1,6 +1,6 @@
 {
   "name": "search-search-search-mcp",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Google search in a real browser for AI agents: reads the pages it finds, resolves their links and reports what it actually read. Ships its own DeepSeek Harness bundle.",
   "type": "module",
   "main": "./index.js",
@@ -41,6 +41,7 @@
     "THIRD_PARTY_NOTICES.md",
     "UPSTREAM.md",
     "config",
+    "scripts/github-updater.mjs",
     "third_party/search-engine/build",
     "third_party/search-engine/vendor",
     "third_party/search-engine/package.json",
@@ -79,7 +80,8 @@
     "install-deps": "npm --prefix third_party/search-engine ci --ignore-scripts --no-audit --no-fund",
     "install-browser": "node third_party/search-engine/node_modules/playwright/cli.js install chromium",
     "start": "node third_party/search-engine/build/cli.js",
-    "test": "node tests/test-google-verification.mjs && node tests/test-link-discovery.mjs && node tests/test-research-contract.mjs && node tests/probe-mcp-surface.mjs && node tests/probe-client-surface.mjs",
+    "test": "node tests/test-google-verification.mjs && node tests/test-link-discovery.mjs && node tests/test-research-contract.mjs && node tests/test-github-updater.mjs && node tests/probe-mcp-surface.mjs && node tests/probe-client-surface.mjs",
+    "update-from-github": "node scripts/github-updater.mjs --profile desktop",
     "test:live": "node tests/test-surf-quality.mjs",
     "test:captcha": "node tests/probe-captcha-solver.mjs && node tests/probe-forced-captcha.mjs"
   },
