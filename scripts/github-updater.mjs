@@ -5,7 +5,8 @@
  * The package is not downloaded from npm here. The release workflow attaches
  * `search-search-search-mcp.tgz` to every version, and this script verifies
  * its digest, updates the profile's local tarball, manifest and lockfile,
- * replaces the installed package files, and restarts the MCP child process.
+ * refreshes the runtime dependencies with Harness's bundled pnpm, replaces the
+ * installed package files, and restarts the MCP child process.
  *
  * Uses Node.js built-ins only, so updating this package needs no npm install.
  */
@@ -29,7 +30,8 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const USAGE = `Usage: node scripts/github-updater.mjs [options]
 
 Checks ${REPOSITORY} for the latest GitHub Release and updates the pinned
-Harness profile package. No npm registry request is made.
+Harness profile package. The package comes from GitHub; refreshed runtime
+dependencies are installed by Harness's bundled pnpm from its store/registry.
 
 Options:
   --profile <name>       Harness profile (default: desktop)
@@ -37,6 +39,7 @@ Options:
   --check                Report availability only; change nothing
   --no-restart           Update files without restarting the MCP child
   --json                 Print one machine-readable result object
+  --refresh-dependencies Reinstall pinned dependencies even if the version is current
   --pnpm <path>          pnpm.mjs bundled with Harness (normally auto-detected)
   -h, --help             Show this help
 `
@@ -129,6 +132,86 @@ export function syncPackageTree(source, target) {
 }
 
 /**
+ * Translate the release's npm-style overrides to narrow pnpm selectors.
+ *
+ * npm already applies the engine's overrides. pnpm ignores `overrides` inside
+ * installed dependencies, so the profile workspace needs these selectors.
+ * `rimraf>glob` only pins glob below rimraf; the first selector only affects
+ * Stealth's profile-cleanup plugin rather than unrelated profile plugins.
+ */
+export function pnpmOverridesFor(manifest) {
+  const overrides = manifest?.overrides
+  if (!overrides || typeof overrides !== 'object') return {}
+  const result = {}
+  if (typeof overrides.rimraf === 'string') result['puppeteer-extra-plugin-user-data-dir>rimraf'] = overrides.rimraf
+  if (typeof overrides.glob === 'string') result['rimraf>glob'] = overrides.glob
+  return result
+}
+
+/**
+ * Merge pnpm overrides into a workspace YAML without rewriting other settings.
+ * Existing matching entries are left intact; changed versions are updated in
+ * place and missing entries are appended to the overrides mapping.
+ */
+export function ensurePnpmOverrides(text, overrides) {
+  const entries = Object.entries(overrides ?? {})
+  if (entries.length === 0) return text
+  const eol = text.includes('\r\n') ? '\r\n' : '\n'
+  const trailingNewline = /\r?\n$/.test(text)
+  const lines = text.split(/\r?\n/)
+  if (trailingNewline) lines.pop()
+  const yamlQuoted = value => `'${String(value).replaceAll("'", "''")}'`
+  const setting = (key, value) => `  ${yamlQuoted(key)}: ${yamlQuoted(value)}`
+
+  let start = lines.findIndex(line => /^overrides\s*:\s*(?:#.*)?$/.test(line))
+  const inlineEmpty = lines.findIndex(line => /^overrides\s*:\s*\{\s*\}\s*(?:#.*)?$/.test(line))
+  let changed = false
+  if (start < 0 && inlineEmpty >= 0) {
+    lines[inlineEmpty] = 'overrides:'
+    start = inlineEmpty
+    changed = true
+  }
+  if (start < 0) {
+    while (lines.length > 0 && lines.at(-1).trim() === '') lines.pop()
+    lines.push('overrides:')
+    for (const [key, value] of entries) lines.push(setting(key, value))
+    changed = true
+  } else {
+    let end = start + 1
+    while (end < lines.length && (lines[end].trim() === '' || /^\s/.test(lines[end]) || lines[end].startsWith('#'))) end += 1
+    for (const [key, value] of entries) {
+      let found = false
+      for (let index = start + 1; index < end; index += 1) {
+        const trimmed = lines[index].trim()
+        if (!trimmed || trimmed.startsWith('#')) continue
+        const colon = trimmed.indexOf(':')
+        if (colon < 1) continue
+        let existingKey = trimmed.slice(0, colon).trim()
+        if (existingKey.length >= 2 && ((existingKey.startsWith("'") && existingKey.endsWith("'"))
+          || (existingKey.startsWith('"') && existingKey.endsWith('"')))) {
+          const quote = existingKey[0]
+          existingKey = existingKey.slice(1, -1).replaceAll(quote === "'" ? "''" : '\\"', quote)
+        }
+        if (existingKey !== key) continue
+        const replacement = setting(key, value)
+        if (lines[index] !== replacement) {
+          lines[index] = replacement
+          changed = true
+        }
+        found = true
+        break
+      }
+      if (!found) {
+        lines.splice(end, 0, setting(key, value))
+        end += 1
+        changed = true
+      }
+    }
+  }
+  return changed ? `${lines.join(eol)}${eol}` : text
+}
+
+/**
  * Append a version marker to the profile patch so HMR recomposes the profile.
  *
  * HMR watches patch files by content and then reloads changed bundle modules.
@@ -149,7 +232,7 @@ export function markProfileForRecomposition(patchPath, version) {
 
 function parseArguments(argv) {
   const options = {
-    profile: 'desktop', profileDir: undefined, check: false, restart: true, json: false, pnpm: undefined, help: false,
+    profile: 'desktop', profileDir: undefined, check: false, restart: true, refreshDependencies: false, json: false, pnpm: undefined, help: false,
   }
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index]
@@ -162,6 +245,7 @@ function parseArguments(argv) {
     else if (arg === '--profile-dir') options.profileDir = take()
     else if (arg === '--pnpm') options.pnpm = take()
     else if (arg === '--check') options.check = true
+    else if (arg === '--refresh-dependencies') options.refreshDependencies = true
     else if (arg === '--no-restart') options.restart = false
     else if (arg === '--json') options.json = true
     else if (arg === '--help' || arg === '-h') options.help = true
@@ -292,7 +376,8 @@ async function main(argv) {
     parseVersion(remoteVersion)
     result.latestVersion = remoteVersion
     result.releaseUrl = release.html_url
-    if (compareVersions(remoteVersion, result.currentVersion) <= 0) {
+    const comparison = compareVersions(remoteVersion, result.currentVersion)
+    if (comparison < 0 || (comparison === 0 && !options.refreshDependencies)) {
       result.outcome = 'up-to-date'
       return finish()
     }
@@ -330,16 +415,31 @@ async function main(argv) {
     manifest.dependencies[PACKAGE_NAME] = `file:vendor/${filename}`
     writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8')
     const pnpm = findPnpm(options)
-    const lockResult = spawnSync(process.execPath, [
-      pnpm, 'install', '--dir', profile, '--lockfile-only', '--offline', '--ignore-scripts', '--reporter', 'append-only',
-    ], { encoding: 'utf8', windowsHide: true, timeout: 120_000, env: { ...process.env, CI: '1' } })
-    if (lockResult.status !== 0) {
+    const workspacePath = path.join(profile, 'pnpm-workspace.yaml')
+    const originalWorkspace = existsSync(workspacePath) ? readFileSync(workspacePath, 'utf8') : ''
+    const overrides = pnpmOverridesFor(releaseManifest)
+    const nextWorkspace = ensurePnpmOverrides(originalWorkspace, overrides)
+    if (nextWorkspace !== originalWorkspace) writeFileSync(workspacePath, nextWorkspace, 'utf8')
+    const installResult = spawnSync(process.execPath, [
+      pnpm, 'install', '--dir', profile, '--ignore-scripts', '--reporter', 'append-only',
+    ], { encoding: 'utf8', windowsHide: true, timeout: 300_000, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, CI: '1' } })
+    if (installResult.status !== 0) {
       writeFileSync(manifestPath, manifestText, 'utf8')
       writeFileSync(lockPath, lockText, 'utf8')
-      throw new Error(`pnpm lockfile update failed: ${(lockResult.stderr || lockResult.stdout || '').trim().slice(-800)}`)
+      if (nextWorkspace !== originalWorkspace) writeFileSync(workspacePath, originalWorkspace, 'utf8')
+      const detail = (installResult.stderr || installResult.stdout || installResult.error?.message || '').trim().slice(-800)
+      throw new Error(`pnpm dependency install failed: ${detail}`)
     }
     if (!readFileSync(lockPath, 'utf8').includes(filename)) throw new Error('pnpm lockfile does not reference the downloaded release')
+    result.dependencyOverrides = overrides
+    result.workspaceOverridesUpdated = nextWorkspace !== originalWorkspace
     syncPackageTree(releasePackage, installedDirectory)
+    const patchScript = path.join(installedDirectory, 'scripts', 'patch-dependencies.mjs')
+    if (existsSync(patchScript)) {
+      const patchResult = spawnSync(process.execPath, [patchScript], { encoding: 'utf8', windowsHide: true, timeout: 30_000 })
+      if (patchResult.status !== 0) throw new Error(`dependency compatibility patch failed: ${(patchResult.stderr || patchResult.stdout || patchResult.error?.message || '').trim().slice(-800)}`)
+      result.compatibilityPatched = true
+    }
     const resultingVersion = JSON.parse(readFileSync(path.join(installedDirectory, 'package.json'), 'utf8')).version
     if (resultingVersion !== remoteVersion) throw new Error(`Installed package reports ${resultingVersion}, expected ${remoteVersion}`)
     result.installedVersion = resultingVersion

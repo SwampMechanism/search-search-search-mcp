@@ -93,3 +93,14 @@ There is no merge path by design, so an upstream bump is a re-patch:
 4. Copy the new `package-lock.json`, run `npm run install-deps`, then
    `npm test`.
 5. Re-verify the CAPTCHA path (`npm run test:captcha`) before trusting the bump.
+
+## v0.2.1 addendum: vendored Stealth
+
+In addition to the upstream patch above, `build/browser.js` now imports
+`vendor/puppeteer-extra-plugin-stealth/index.js` (Stealth 2.11.2) and supplies
+its enabled evasions to playwright-extra through `setDependencyResolution`.
+The local copy removes only Stealth's unused `user-preferences` dependency and
+its transitive `rimraf`/`glob` packages. The npm dependencies now pin
+`puppeteer-extra-plugin@3.2.3` and `debug@4.4.3` directly. Details and license
+are in `third_party/search-engine/vendor/PATCHES.md` and
+`THIRD_PARTY_NOTICES.md`.

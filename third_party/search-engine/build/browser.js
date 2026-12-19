@@ -1,15 +1,22 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { rm, cp, readdir } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { platform, homedir } from 'node:os';
 import { resolve, join, basename } from 'node:path';
 import { chromium as chromiumBare } from 'playwright';
 import { chromium as chromiumExtra } from 'playwright-extra';
-import StealthPlugin from 'puppeteer-extra-plugin-stealth';
+// Local copy of Stealth 2.11.2 without the unused user-preferences/rimraf chain.
+import StealthPlugin from '../vendor/puppeteer-extra-plugin-stealth/index.js';
+const stealthRequire = createRequire(new URL('../vendor/puppeteer-extra-plugin-stealth/index.js', import.meta.url));
 let stealthPluginRegistered = false;
 function ensureStealth() {
     if (!stealthPluginRegistered) {
-        chromiumExtra.use(StealthPlugin());
+        const plugin = StealthPlugin();
+        for (const evasion of plugin.enabledEvasions) {
+            chromiumExtra.plugins.setDependencyResolution(`stealth/evasions/${evasion}`, stealthRequire(`./evasions/${evasion}`));
+        }
+        chromiumExtra.use(plugin);
         stealthPluginRegistered = true;
     }
 }

@@ -4,7 +4,7 @@ import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wri
 import os from 'node:os'
 import path from 'node:path'
 import {
-  CHECKSUM_ASSET, RELEASE_ASSET, compareVersions, markProfileForRecomposition, parseVersion, selectReleaseAsset, sha256File, syncPackageTree,
+  CHECKSUM_ASSET, RELEASE_ASSET, compareVersions, ensurePnpmOverrides, markProfileForRecomposition, parseVersion, pnpmOverridesFor, selectReleaseAsset, sha256File, syncPackageTree,
 } from '../scripts/github-updater.mjs'
 import { announceBundleRefresh } from '../index.js'
 
@@ -136,9 +136,36 @@ check('profile patch marker triggers recomposition once without changing YAML', 
     rmSync(root, { recursive: true, force: true })
   }
 })
+check('release overrides map to pnpm selectors scoped to the Stealth cleanup chain', () => {
+  assert.deepEqual(pnpmOverridesFor({ overrides: { rimraf: '4.4.1', glob: '15.0.9' } }), {
+    'puppeteer-extra-plugin-user-data-dir>rimraf': '4.4.1',
+    'rimraf>glob': '15.0.9',
+  })
+  assert.deepEqual(pnpmOverridesFor({}), {})
+  assert.deepEqual(pnpmOverridesFor(null), {})
+})
+check('workspace override merge preserves settings and is idempotent', () => {
+  const original = 'packages:\n  - .\nnodeLinker: hoisted\nautoInstallPeers: false\nallowBuilds:\n  sharp: true\n'
+  const expected = {
+    'puppeteer-extra-plugin-user-data-dir>rimraf': '4.4.1',
+    'rimraf>glob': '15.0.9',
+  }
+  const once = ensurePnpmOverrides(original, expected)
+  assert.ok(once.startsWith(original))
+  assert.ok(once.includes("overrides:\n  'puppeteer-extra-plugin-user-data-dir>rimraf': '4.4.1'\n  'rimraf>glob': '15.0.9'\n"))
+  assert.equal(ensurePnpmOverrides(once, expected), once)
+  const existing = "packages:\n  - .\noverrides:\n  glob: 7.2.3 # other plugin\n  'rimraf>glob': 9.3.5\nsettings:\n  autoInstallPeers: false\n"
+  const merged = ensurePnpmOverrides(existing, expected)
+  assert.ok(merged.includes('  glob: 7.2.3 # other plugin\n'))
+  assert.ok(merged.includes("  'puppeteer-extra-plugin-user-data-dir>rimraf': '4.4.1'\n"))
+  assert.ok(merged.includes("  'rimraf>glob': '15.0.9'\n"))
+  assert.ok(merged.endsWith('settings:\n  autoInstallPeers: false\n'))
+  assert.equal(ensurePnpmOverrides(merged, expected), merged)
+  assert.equal(ensurePnpmOverrides('packages:\r\n  - .\r\n', expected).includes('\r\n'), true)
+})
 
 if (process.exitCode) {
-  console.error(`github updater: ${passed}/12 checks passed`)
+  console.error(`github updater: ${passed}/14 checks passed`)
 } else {
-  console.log(`github updater: ${passed}/12 checks passed`)
+  console.log(`github updater: ${passed}/14 checks passed`)
 }

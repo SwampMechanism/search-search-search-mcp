@@ -297,12 +297,54 @@ npm run test:live     # live Google, including a possible visitor check
 npm run test:captcha  # the solver against a cold profile
 ```
 
-`npm test` passes locally with 12, 22, 19, 12, 18, 10 and 7 checks (100 total)
+`npm test` passes locally with 12, 22, 19, 14, 18, 10, 7 and 16 checks (118 total)
 and runs in CI. The settings probe checks the Host's volatile schema and
 environment translation, live MCP re-registration after an edit, and the native
-page's registration, localization and control handlers. The live probes open a
-throwaway profile, so Google often challenges them on purpose, which is what
-they test.
+page's registration, localization and control handlers. The dependency probe
+checks the patched pins and generates small OOXML/PDF fixtures in memory to
+exercise Xberg, OfficeParser/PDF.js, LiteParse/PDFium, yauzl and Stealth loading.
+The live probes open a throwaway profile, so Google often challenges them on
+purpose, which is what they test.
+
+## Security and dependencies
+
+Release **0.2.1** refreshes the bundled engine runtime dependencies:
+
+| Component | v0.2.1 | What changed |
+| --- | --- | --- |
+| `officeparser` | `8.9.1` (was `7.8.0`) | Brings `pdfjs-dist 6.5.438` (was `6.1.200`), above the `6.2.108` fix for PDF scripting / arbitrary JavaScript in [CVE-2026-16633](https://github.com/advisories/GHSA-hq66-cqwq-w95j). OfficeParser remains the DOCX/PPTX fallback; the primary PDF path is LiteParse/PDFium. |
+| `yauzl` | `3.4.0` (was `3.2.0`) | The ZIP reader calls `getLastModDate()` in its compatibility probe; `3.4.0` is above the `3.2.1` fix for the malformed NTFS timestamp off-by-one in [GHSA-gmq8-994r-jv83](https://github.com/advisories/GHSA-gmq8-994r-jv83). |
+| Stealth runtime | vendored `2.11.2` | The upstream package declares an unused `user-preferences` → `user-data-dir` → `rimraf 3.0.2` → `glob 7.2.3` chain. Its evasion code is now loaded from [`vendor/puppeteer-extra-plugin-stealth`](third_party/search-engine/vendor/puppeteer-extra-plugin-stealth) with that unused dependency removed; `rimraf` and `glob` are no longer installed at all. Evasions and license are unchanged. |
+
+`npm run audit:deps` runs `npm audit --omit=dev` against the engine lockfile.
+At the v0.2.1 release it reports **0 vulnerabilities** across all severities
+(the v0.2.0 baseline was 8: 2 high, 6 moderate). The audit uses the live npm
+advisory database, so rerun it after new advisories; the offline dependency
+probe checks the pins and compatibility, not future advisories.
+
+OfficeParser 8.9.1 requires Node `>=22.23.4 <23`, `>=24.22.1 <25` or
+`>=26.12.1`; both package manifests declare that range. The GitHub updater
+refreshes the profile's runtime dependencies with Harness's bundled pnpm when it
+installs a release, rather than replacing only the top-level files.
+
+The isolation model is layered, not a guarantee:
+
+- Page JavaScript runs in bundled Chromium with its renderer sandbox enabled.
+  The main search browser uses a dedicated persistent profile. `extract` uses
+  its own fresh headless context with service workers and downloads disabled,
+  WebSockets closed, and bounded GET/HEAD resources. Page markup is returned
+  as text; Node does not execute it.
+- PDF/image/OOXML parsers run in a child Node process with a 256 MiB heap,
+  input/expansion limits and a timeout. Native modules (PDFium, Sharp/libvips,
+  Xberg, ONNX Runtime) are allowed there, so a memory-corruption exploit could
+  in principle cross the Node permission boundary. The MCP process itself runs
+  with the host user's OS rights.
+- Page text is untrusted input to the model. The markers are not a deterministic
+  defense against prompt injection. Use a restricted research agent/tool policy
+  when browsing untrusted pages with a shell-capable host.
+- `SURF_ALLOW_PRIVATE=false` (or **Allow private network addresses** off) keeps
+  the DNS-pinned public-address checks active. Setting it to `true` deliberately
+  permits extraction readers to reach loopback and LAN addresses.
 
 ## Results
 
