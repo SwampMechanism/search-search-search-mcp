@@ -314,32 +314,39 @@ async function checksumFor(release, asset, token) {
   return null
 }
 
-function restartSearchProcess(installedDirectory) {
-  if (process.platform !== 'win32') return { previousPids: [], newPids: [], confirmed: null, reason: 'restart hook is Windows-specific' }
+function searchProcessIds(installedDirectory) {
+  if (process.platform !== 'win32') return []
   const cli = path.join(installedDirectory, 'third_party', 'search-engine', 'build', 'cli.js')
   const escaped = cli.replace(/'/g, "''")
   const script = `$ErrorActionPreference='SilentlyContinue'; @(Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -and $_.CommandLine.IndexOf('${escaped}',[StringComparison]::OrdinalIgnoreCase) -ge 0 } | ForEach-Object { [int]$_.ProcessId }) | ConvertTo-Json -Compress`
-  const query = () => {
-    const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
-      encoding: 'utf8', windowsHide: true, timeout: 15_000,
-    })
-    if (result.status !== 0) return []
-    const parsed = JSON.parse((result.stdout || '').trim() || '[]')
-    return (Array.isArray(parsed) ? parsed : [parsed]).map(Number).filter(Number.isFinite)
-  }
+  const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
+    encoding: 'utf8', windowsHide: true, timeout: 15_000,
+  })
+  if (result.status !== 0) return []
+  const parsed = JSON.parse((result.stdout || '').trim() || '[]')
+  return (Array.isArray(parsed) ? parsed : [parsed]).map(Number).filter(Number.isFinite)
+}
+
+function restartSearchProcess(installedDirectory) {
+  if (process.platform !== 'win32') return { previousPids: [], newPids: [], confirmed: null, reason: 'restart hook is Windows-specific' }
+  const query = () => searchProcessIds(installedDirectory)
   const previousPids = query()
   for (const pid of previousPids) {
     try { process.kill(pid, 'SIGTERM') } catch { /* It may have exited between query and kill. */ }
   }
-  if (previousPids.length === 0) return { previousPids, newPids: [], confirmed: false, reason: 'no running search MCP child was found' }
   const until = Date.now() + 20_000
   while (Date.now() < until) {
     const active = query()
     const newPids = active.filter(pid => !previousPids.includes(pid))
-    if (newPids.length > 0) return { previousPids, newPids, confirmed: true, reason: 'Harness respawned the MCP child' }
+    if (newPids.length > 0) {
+      return {
+        previousPids, newPids, confirmed: true,
+        reason: previousPids.length ? 'Harness respawned the MCP child' : 'Harness started the MCP child after recomposition',
+      }
+    }
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 400)
   }
-  return { previousPids, newPids: [], confirmed: false, reason: 'no replacement MCP child appeared within 20 seconds' }
+  return { previousPids, newPids: [], confirmed: false, reason: 'no running MCP child appeared within 20 seconds' }
 }
 
 function appendLog(message) {
@@ -420,16 +427,50 @@ async function main(argv) {
     const overrides = pnpmOverridesFor(releaseManifest)
     const nextWorkspace = ensurePnpmOverrides(originalWorkspace, overrides)
     if (nextWorkspace !== originalWorkspace) writeFileSync(workspacePath, nextWorkspace, 'utf8')
-    const installResult = spawnSync(process.execPath, [
-      pnpm, 'install', '--dir', profile, '--ignore-scripts', '--reporter', 'append-only',
-    ], { encoding: 'utf8', windowsHide: true, timeout: 300_000, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, CI: '1' } })
-    if (installResult.status !== 0) {
+    const rollbackFiles = () => {
       writeFileSync(manifestPath, manifestText, 'utf8')
       writeFileSync(lockPath, lockText, 'utf8')
       if (nextWorkspace !== originalWorkspace) writeFileSync(workspacePath, originalWorkspace, 'utf8')
-      const detail = (installResult.stderr || installResult.stdout || installResult.error?.message || '').trim().slice(-800)
-      throw new Error(`pnpm dependency install failed: ${detail}`)
     }
+    // pnpm imports a changed file: dependency by renaming its directory. On
+    // Windows Harness's running MCP child holds that directory open, so stop
+    // the child and park the old tree outside node_modules while pnpm works.
+    // The Host respawns the MCP child once the new release files are present.
+    let parkedDirectory = null
+    try {
+      if (process.platform === 'win32' && existsSync(installedDirectory)) {
+        const owners = searchProcessIds(installedDirectory)
+        for (const pid of owners) {
+          try { process.kill(pid, 'SIGTERM') } catch { /* It may already have exited. */ }
+        }
+        const deadline = Date.now() + 5_000
+        while (Date.now() < deadline && searchProcessIds(installedDirectory).length > 0) {
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100)
+        }
+        parkedDirectory = path.join(profile, 'vendor', `${PACKAGE_NAME}-update-backup-${process.pid}`)
+        renameSync(installedDirectory, parkedDirectory)
+        result.stoppedProcessIds = owners
+      }
+      const installResult = spawnSync(process.execPath, [
+        pnpm, 'install', '--dir', profile, '--no-frozen-lockfile', '--ignore-scripts', '--reporter', 'append-only',
+      ], { encoding: 'utf8', windowsHide: true, timeout: 300_000, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, CI: '1' } })
+      if (installResult.status !== 0) {
+        const detail = (installResult.stderr || installResult.stdout || installResult.error?.message || '').trim().slice(-800)
+        throw new Error(`pnpm dependency install failed: ${detail}`)
+      }
+    } catch (error) {
+      rollbackFiles()
+      if (parkedDirectory && existsSync(parkedDirectory)) {
+        try {
+          if (existsSync(installedDirectory)) rmSync(installedDirectory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+          renameSync(parkedDirectory, installedDirectory)
+        } catch (restoreError) {
+          error.message += `; restoring the parked installation failed: ${restoreError.message}`
+        }
+      }
+      throw error
+    }
+    if (parkedDirectory) rmSync(parkedDirectory, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 })
     if (!readFileSync(lockPath, 'utf8').includes(filename)) throw new Error('pnpm lockfile does not reference the downloaded release')
     result.dependencyOverrides = overrides
     result.workspaceOverridesUpdated = nextWorkspace !== originalWorkspace
