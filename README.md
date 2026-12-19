@@ -135,9 +135,11 @@ not turn into an empty answer or an unresolved link.
 
 ### GitHub Releases (DeepSeek Harness)
 
-GitHub Releases are the release channel. The `github-release` workflow tests the
-tag and attaches `search-search-search-mcp.tgz` plus its SHA-256 checksum to the
-release; publishing to npm is not part of the workflow.
+GitHub Releases are the bundled update channel. Every published release runs the
+`github-release` workflow: it tests the tagged source, attaches
+`search-search-search-mcp.tgz` plus its SHA-256 checksum and publishes the same
+version to npm as a public package with provenance, using npm trusted publishing
+through GitHub OIDC. No long-lived npm token is stored in the repository.
 
 An installed Harness profile updates itself from the latest release without an
 npm registry request:
@@ -159,9 +161,10 @@ the installed runtime dependencies while future package updates come from GitHub
 On Windows the included `DSH Search GitHub Update` scheduled task checks at logon
 and every six hours, and logs to `~/.dsh/search-search-search-updater.log`.
 
-### npm (legacy CLI)
+### npm
 
-The npm registry still carries `0.1.2`; newer releases live only on GitHub Releases.
+The npm registry carries the current release alongside GitHub Releases, so the
+same server can be run through `npx` or installed globally:
 
 ```powershell
 npx -y search-search-search-mcp --version
@@ -181,7 +184,7 @@ uses `CHROME_PATH` or fails with the install command it needs.
 ```powershell
 git clone <this repo> search-search-search-mcp
 cd search-search-search-mcp
-npm run install-deps          # npm ci --ignore-scripts in third_party/search-engine (deps pinned by package-lock.json)
+npm run install-deps          # engine deps from package-lock.json, plus the package-root runtime deps (Host schema is one of them)
 npm run install-browser       # the Chromium build matching the pinned playwright
 ```
 
@@ -256,17 +259,49 @@ the plugin market, install it from **Plugins** > **Plugin Market** > **Discover*
 [`docs/DETAIL.md`](docs/DETAIL.md) lists the options and limits. The profile
 fragment above is the manual equivalent.
 
+#### Native settings in Harness
+
+Open **More → Settings → Search Search Search**. It is a plugin section in the
+same settings rail as Archived sessions, with English and Russian copy. Edits are
+saved to the current profile immediately and passed to the MCP server without
+reloading the plugin; the server is restarted with the new environment when the
+launch configuration actually changes.
+
+The first switch is **Automatically recognize and solve CAPTCHA** (`captchaAuto`).
+It is off for a fresh installation, so a challenged search waits for a person.
+Switch it on to let the built-in classifier or your vision endpoint solve
+checkbox and image-grid challenges. The rest of the CAPTCHA section controls the
+classifier, minimum confidence, vision endpoint URL/model/key and timeout,
+headless challenge mode, and the solver and human-wait budgets.
+
+| Section | Settings |
+| --- | --- |
+| CAPTCHA | `captchaAuto`, `captchaClassifier`, `captchaMinConfidence`, `captchaVisionUrl`, `captchaVisionModel`, `captchaVisionKey`, `captchaVisionTimeoutMs`, `captchaHeadless`, `captchaTimeoutMs`, `captchaHumanMs` |
+| Search and browser | `browserHeadless`, `locale`, `allowPrivate`, `humanlikeMode` (`off`, `inline`, `background`), `idleCloseMs`, `usePool` |
+| Advanced: limits and timeouts | `llmHeal`, `navTimeoutMs`, `cacheTtlSearchMs`, `rateLimitPerMin`, `rateLimitWaitMs`, `resolveConcurrency`, `resolveGateMs`, `resolveBudgetMs`, `verifyWaitMs`, `siteChallengeMs` |
+| Advanced: MCP server | `chromePath`, `profileRoot`, `command`, `startupTimeoutMs`, `toolCallTimeoutMs` |
+
+Typed values are stored in the plugin's `config` in `cordis.patch.yml`. Existing
+plain `env` entries remain supported: the plugin applies them first, typed
+fields win once changed from their defaults, and entries with no typed
+equivalent (for example `SURF_DEBUG_LOG` and `SURF_CAPTCHA_DEBUG_DIR`) are kept.
+The standalone stdio server has no settings page and continues to read only the
+environment variables in [`config/search-search-search.env.example`](config/search-search-search.env.example).
+
 ## Tests
 
 ```powershell
-npm test              # offline: link typing, research contract, MCP surface
+npm test              # offline: search engine contracts, MCP/client surface, native settings
 npm run test:live     # live Google, including a possible visitor check
 npm run test:captcha  # the solver against a cold profile
 ```
 
-`npm test` passes locally with 12, 22, 19, 12, 18 and 10 checks and runs in CI. The live
-probes open a throwaway profile, so Google often challenges them on purpose, which
-is what they test.
+`npm test` passes locally with 12, 22, 19, 12, 18, 10 and 7 checks (100 total)
+and runs in CI. The settings probe checks the Host's volatile schema and
+environment translation, live MCP re-registration after an edit, and the native
+page's registration, localization and control handlers. The live probes open a
+throwaway profile, so Google often challenges them on purpose, which is what
+they test.
 
 ## Results
 

@@ -1,5 +1,7 @@
 # Dependencies of the vendored package (npm ci, see README)
 third_party/search-engine/node_modules/
+# Dependency installed at the package root for the Host Config schema/tests
+/node_modules/
 
 # Probe/test scratch profiles, browser state, screenshots
 .probe-profile/
