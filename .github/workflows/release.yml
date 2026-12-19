@@ -21,6 +21,7 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
           cache: npm
           cache-dependency-path: third_party/search-engine/package-lock.json
 
@@ -55,7 +56,11 @@ jobs:
             --repo "$GITHUB_REPOSITORY" --clobber
           gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json url,assets
 
-      - name: Publish the same version to npm with trusted publishing
+      - name: Publish the same version to npm with provenance
+        env:
+          # Granular npm token with bypass 2FA, stored encrypted in GitHub.
+          # OIDC trusted publishing remains enabled via id-token: write above.
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           npm --version
           npm publish --access public --provenance

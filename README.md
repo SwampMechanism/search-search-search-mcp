@@ -138,8 +138,9 @@ not turn into an empty answer or an unresolved link.
 GitHub Releases are the bundled update channel. Every published release runs the
 `github-release` workflow: it tests the tagged source, attaches
 `search-search-search-mcp.tgz` plus its SHA-256 checksum and publishes the same
-version to npm as a public package with provenance, using npm trusted publishing
-through GitHub OIDC. No long-lived npm token is stored in the repository.
+version to npm as a public package with provenance. The workflow requests GitHub
+OIDC (`id-token: write`) and authenticates the npm publish with the encrypted
+repository secret `NPM_TOKEN`; no token is stored in the repository files.
 
 An installed Harness profile updates itself from the latest release without an
 npm registry request:
