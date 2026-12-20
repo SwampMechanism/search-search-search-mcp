@@ -1,4 +1,4 @@
-// Offline regression checks for the v0.2.1 dependency security refresh.
+// Offline regression checks for the v0.2.2 dependency security refresh.
 // The document fixtures are tiny valid OOXML/PDF files generated in memory.
 //
 //   node tests/probe-dependency-security.mjs
@@ -59,19 +59,26 @@ const originalEnv = Object.fromEntries(['SURF_EXTRACT_OFFICE_PARSER', 'SURF_EXTR
 try {
   const requiredNode = '>=22.23.4 <23 || >=24.22.1 <25 || >=26.12.1'
   const pins = [rootPackage, enginePackage]
-  check('v0.2.1 manifests pin OfficeParser 8.9.1 and yauzl 3.4.0',
-    rootPackage.version === '0.2.1'
+  check('v0.2.2 manifests pin OfficeParser 8.9.1 and yauzl 3.4.0',
+    rootPackage.version === '0.2.2'
       && pins.every(item => item.dependencies.officeparser === '8.9.1' && item.dependencies.yauzl === '3.4.0' && item.engines.node === requiredNode),
     `${rootPackage.version}; engine Node ${enginePackage.engines.node}`)
   const stealthVendor = path.join(engineRoot, 'vendor', 'puppeteer-extra-plugin-stealth')
   const vendorPackage = readJson(path.join(stealthVendor, 'package.json'))
-  check('both manifests load vendored Stealth 2.11.2 with only its real prerequisites',
+  const preferencesVendor = path.join(engineRoot, 'vendor', 'puppeteer-extra-plugin-user-preferences')
+  const dataDirVendor = path.join(engineRoot, 'vendor', 'puppeteer-extra-plugin-user-data-dir')
+  check('both manifests pin the prerequisites of vendored Stealth 2.11.2 and its nested preference plugins',
     pins.every(item => item.dependencies['puppeteer-extra-plugin'] === '3.2.3' && item.dependencies.debug === '4.4.3'
+      && item.dependencies.deepmerge === '4.3.1'
       && item.dependencies['puppeteer-extra-plugin-stealth'] === undefined && item.overrides === undefined)
       && vendorPackage.version === '2.11.2'
-      && vendorPackage.dependencies['puppeteer-extra-plugin-user-preferences'] === undefined
+      && vendorPackage.dependencies['puppeteer-extra-plugin-user-preferences'] === '^2.4.1'
+      && readJson(path.join(preferencesVendor, 'package.json')).version === '2.4.1'
+      && readJson(path.join(dataDirVendor, 'package.json')).version === '2.4.1'
+      && readJson(path.join(dataDirVendor, 'package.json')).dependencies.rimraf === undefined
+      && existsSync(path.join(preferencesVendor, 'LICENSE')) && existsSync(path.join(dataDirVendor, 'LICENSE'))
       && existsSync(path.join(stealthVendor, 'LICENSE')) && existsSync(path.join(stealthVendor, 'evasions')),
-    `vendor ${vendorPackage.version}; dependencies ${Object.keys(vendorPackage.dependencies).join(', ')}`)
+    `Stealth ${vendorPackage.version}; user-preferences 2.4.1; user-data-dir 2.4.1; deepmerge ${rootPackage.dependencies.deepmerge}`)
 
   const office = installed('officeparser')
   const pdfjs = installed('pdfjs-dist')
@@ -88,7 +95,8 @@ try {
     legacyChain.length ? legacyChain.join(', ') : 'no rimraf or glob packages')
 
   const pinned = [['officeparser', 'node_modules/officeparser'], ['pdfjs-dist', 'node_modules/pdfjs-dist'],
-    ['yauzl', 'node_modules/yauzl'], ['puppeteer-extra-plugin', 'node_modules/puppeteer-extra-plugin'], ['debug', 'node_modules/debug']]
+    ['yauzl', 'node_modules/yauzl'], ['puppeteer-extra-plugin', 'node_modules/puppeteer-extra-plugin'], ['debug', 'node_modules/debug'],
+    ['deepmerge', 'node_modules/deepmerge']]
   const drift = pinned.filter(([name, key]) => {
     const row = lock.packages[key]
     return !row || row.version !== installed(name).version || !/^sha512-/.test(row.integrity ?? '')
@@ -156,6 +164,20 @@ try {
   check('vendored Stealth loads every enabled evasion through the browser module',
     typeof browserModule.launch === 'function' && evasions.length === 16 && unloaded.length === 0,
     `${evasions.length} enabled evasions; ${unloaded.length} failed to load`)
+  browserModule.ensureStealth()
+  const { chromium: chromiumExtra } = await import('../third_party/search-engine/node_modules/playwright-extra/dist/index.cjs.js')
+  chromiumExtra.plugins.prepare()
+  const pluginNames = chromiumExtra.plugins.names
+  const expectedPlugins = ['stealth', 'user-preferences', 'user-data-dir', ...evasions.map(name => `stealth/evasions/${name}`)]
+  const missingPlugins = expectedPlugins.filter(name => !pluginNames.includes(name))
+  check('playwright-extra recursively resolves every Stealth evasion and both nested preference plugins',
+    missingPlugins.length === 0 && pluginNames.length === expectedPlugins.length,
+    `${pluginNames.length} prepared plugins; missing: ${missingPlugins.join(', ') || 'none'}`)
+  const preferenceData = chromiumExtra.plugins.getData('userPreferences')
+  check('nested user-agent-override supplies preferences to the user-preferences plugin',
+    preferenceData.length === 1 && preferenceData[0].name === 'userPreferences'
+      && preferenceData[0].value?.intl?.accept_languages === 'en-US,en',
+    JSON.stringify(preferenceData))
 }
 finally {
   for (const [name, value] of Object.entries(originalEnv)) {

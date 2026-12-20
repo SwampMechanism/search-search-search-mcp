@@ -94,13 +94,27 @@ There is no merge path by design, so an upstream bump is a re-patch:
    `npm test`.
 5. Re-verify the CAPTCHA path (`npm run test:captcha`) before trusting the bump.
 
-## v0.2.1 addendum: vendored Stealth
+## v0.2.2 addendum: vendored Stealth and its nested launch plugins
 
-In addition to the upstream patch above, `build/browser.js` now imports
-`vendor/puppeteer-extra-plugin-stealth/index.js` (Stealth 2.11.2) and supplies
-its enabled evasions to playwright-extra through `setDependencyResolution`.
-The local copy removes only Stealth's unused `user-preferences` dependency and
-its transitive `rimraf`/`glob` packages. The npm dependencies now pin
-`puppeteer-extra-plugin@3.2.3` and `debug@4.4.3` directly. Details and license
-are in `third_party/search-engine/vendor/PATCHES.md` and
-`THIRD_PARTY_NOTICES.md`.
+In addition to the upstream patch above, `build/browser.js` imports
+`vendor/puppeteer-extra-plugin-stealth/index.js` (Stealth 2.11.2, unchanged
+from npm, including its manifest) and supplies the enabled evasions to
+playwright-extra through `setDependencyResolution`.
+
+Release 0.2.1 wrongly removed Stealth's `user-preferences` dependency as
+unused. Its `user-agent-override` evasion really declares that dependency, and
+playwright-extra resolves it recursively at browser launch; the missing module
+caused `Error: Plugin dependency not found`. The repository smoke had resolved
+the dependency from stale root `node_modules`, hiding the packaging bug.
+Release 0.2.2 vendors `puppeteer-extra-plugin-user-preferences@2.4.1`
+(unchanged) and `puppeteer-extra-plugin-user-data-dir@2.4.1` (local built-in-fs
+patch replacing `rimraf` and `fs-extra`) under
+`third_party/search-engine/vendor/`, and explicitly registers both modules.
+
+The launcher also gives the nested `user-data-dir` plugin the actual persistent
+profile path. Without it, playwright-extra's first positional argument is
+outside the plugin options: the plugin writes preferences to an unused
+temporary directory and leaves it behind on each launch. The npm dependencies
+pin `puppeteer-extra-plugin@3.2.3`, `debug@4.4.3` and `deepmerge@4.3.1`
+directly. Details and licenses are in
+`third_party/search-engine/vendor/PATCHES.md` and `THIRD_PARTY_NOTICES.md`.

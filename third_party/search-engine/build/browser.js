@@ -10,12 +10,17 @@ import { chromium as chromiumExtra } from 'playwright-extra';
 import StealthPlugin from '../vendor/puppeteer-extra-plugin-stealth/index.js';
 const stealthRequire = createRequire(new URL('../vendor/puppeteer-extra-plugin-stealth/index.js', import.meta.url));
 let stealthPluginRegistered = false;
-function ensureStealth() {
+export function ensureStealth() {
     if (!stealthPluginRegistered) {
         const plugin = StealthPlugin();
         for (const evasion of plugin.enabledEvasions) {
             chromiumExtra.plugins.setDependencyResolution(`stealth/evasions/${evasion}`, stealthRequire(`./evasions/${evasion}`));
         }
+        // user-agent-override is a nested plugin dependency. Resolve the two
+        // vendored launch plugins explicitly too, otherwise playwright-extra
+        // tries to require the removed npm user-preferences package.
+        chromiumExtra.plugins.setDependencyResolution('user-preferences', stealthRequire('../puppeteer-extra-plugin-user-preferences/index.js'));
+        chromiumExtra.plugins.setDependencyResolution('user-data-dir', stealthRequire('../puppeteer-extra-plugin-user-data-dir/index.js'));
         chromiumExtra.use(plugin);
         stealthPluginRegistered = true;
     }
@@ -111,17 +116,25 @@ export async function launch(opts) {
         // port=0: kernel-assigned, written to <profileDir>/DevToolsActivePort.
         ...(remoteDebug ? ['--remote-debugging-port=0', '--remote-debugging-address=0.0.0.0'] : []),
     ];
-    const doLaunch = (defaultExecutable = false) => driver.launchPersistentContext(profileFor(opts.profileDir), {
-        ...(defaultExecutable ? {} : { executablePath: detectChrome() }),
-        headless: effectiveHeadless,
-        viewport: { width: 1366, height: 768 },
-        locale: process.env.SURF_LOCALE || 'en-US',
-        timezoneId: process.env.SURF_TZ || SYSTEM_TZ,
-        chromiumSandbox: !noSandbox,
-        ignoreDefaultArgs: ['--enable-automation'],
-        ignoreHTTPSErrors: insecureTls,
-        args,
-    });
+    const doLaunch = (defaultExecutable = false) => {
+        const profileDir = profileFor(opts.profileDir);
+        return driver.launchPersistentContext(profileDir, {
+            ...(defaultExecutable ? {} : { executablePath: detectChrome() }),
+            headless: effectiveHeadless,
+            viewport: { width: 1366, height: 768 },
+            locale: process.env.SURF_LOCALE || 'en-US',
+            timezoneId: process.env.SURF_TZ || SYSTEM_TZ,
+            chromiumSandbox: !noSandbox,
+            ignoreDefaultArgs: ['--enable-automation'],
+            ignoreHTTPSErrors: insecureTls,
+            args,
+            // playwright-extra passes the persistent profile as the first
+            // argument, outside plugin launch options. Stealth's vendored
+            // user-data-dir plugin needs it to write Default/Preferences here
+            // instead of creating an unused temporary directory per launch.
+            userDataDir: profileDir,
+        });
+    };
     // Stale lock from a prior Chrome still flushing; wait, clear, retry once.
     let ctx;
     try {

@@ -297,27 +297,31 @@ npm run test:live     # live Google, including a possible visitor check
 npm run test:captcha  # the solver against a cold profile
 ```
 
-`npm test` passes locally with 12, 22, 19, 14, 18, 10, 7 and 16 checks (118 total)
+`npm test` passes locally with 12, 22, 19, 14, 18, 10, 7 and 18 checks (120 total)
 and runs in CI. The settings probe checks the Host's volatile schema and
 environment translation, live MCP re-registration after an edit, and the native
 page's registration, localization and control handlers. The dependency probe
 checks the patched pins and generates small OOXML/PDF fixtures in memory to
-exercise Xberg, OfficeParser/PDF.js, LiteParse/PDFium, yauzl and Stealth loading.
+exercise Xberg, OfficeParser/PDF.js, LiteParse/PDFium, yauzl, Stealth loading and
+playwright-extra's recursive resolution of every Stealth plugin dependency.
 The live probes open a throwaway profile, so Google often challenges them on
 purpose, which is what they test.
 
 ## Security and dependencies
 
-Release **0.2.1** refreshes the bundled engine runtime dependencies:
+Release **0.2.2** fixes a runtime regression in 0.2.1: the vendored Stealth
+plugin omitted its actually required nested `user-preferences` chain, so the
+first browser launch with Stealth enabled failed with
+`Plugin dependency not found`. The dependency refresh from 0.2.1 remains:
 
 | Component | v0.2.1 | What changed |
 | --- | --- | --- |
 | `officeparser` | `8.9.1` (was `7.8.0`) | Brings `pdfjs-dist 6.5.438` (was `6.1.200`), above the `6.2.108` fix for PDF scripting / arbitrary JavaScript in [CVE-2026-16633](https://github.com/advisories/GHSA-hq66-cqwq-w95j). OfficeParser remains the DOCX/PPTX fallback; the primary PDF path is LiteParse/PDFium. |
 | `yauzl` | `3.4.0` (was `3.2.0`) | The ZIP reader calls `getLastModDate()` in its compatibility probe; `3.4.0` is above the `3.2.1` fix for the malformed NTFS timestamp off-by-one in [GHSA-gmq8-994r-jv83](https://github.com/advisories/GHSA-gmq8-994r-jv83). |
-| Stealth runtime | vendored `2.11.2` | The upstream package declares an unused `user-preferences` → `user-data-dir` → `rimraf 3.0.2` → `glob 7.2.3` chain. Its evasion code is now loaded from [`vendor/puppeteer-extra-plugin-stealth`](third_party/search-engine/vendor/puppeteer-extra-plugin-stealth) with that unused dependency removed; `rimraf` and `glob` are no longer installed at all. Evasions and license are unchanged. |
+| Stealth runtime | vendored Stealth `2.11.2` + `user-preferences`/`user-data-dir` `2.4.1` | Stealth's `user-agent-override` evasion depends on `user-preferences`, which depends on `user-data-dir`. All three packages are loaded from [`vendor/`](third_party/search-engine/vendor). The local `user-data-dir` uses Node's built-in `fs.rm`, `fs.mkdir` and `fs.writeFile` instead of `rimraf 3.0.2` and `fs-extra`; `deepmerge 4.3.1` is pinned directly. Evasions and licenses are unchanged, and `rimraf`/`glob` are no longer installed at all. The browser launcher passes the real persistent profile to the nested plugin so preferences are written there, without an extra temporary directory per launch. |
 
 `npm run audit:deps` runs `npm audit --omit=dev` against the engine lockfile.
-At the v0.2.1 release it reports **0 vulnerabilities** across all severities
+At the v0.2.2 release it reports **0 vulnerabilities** across all severities
 (the v0.2.0 baseline was 8: 2 high, 6 moderate). The audit uses the live npm
 advisory database, so rerun it after new advisories; the offline dependency
 probe checks the pins and compatibility, not future advisories.

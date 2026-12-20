@@ -36,10 +36,33 @@ Vendored components keep their own licenses; nothing below is relicensed.
 - Copyright: berstend and contributors
 - License: MIT, full text at
   `third_party/search-engine/vendor/puppeteer-extra-plugin-stealth/LICENSE`
-- Status: **modified**. Runtime `index.js`, all evasions and license are copied
-  from npm release 2.11.2. The vendored manifest drops the unused
-  `puppeteer-extra-plugin-user-preferences` dependency (and its rimraf chain);
-  the host registers the packaged evasions explicitly. See
+- Status: **unchanged**. Runtime `index.js`, `index.d.ts`, all evasions, manifest
+  and license are copied from npm release 2.11.2. The host registers the packaged evasions
+  and their nested launch plugins explicitly. See
+  `third_party/search-engine/vendor/PATCHES.md`.
+
+### puppeteer-extra-plugin-user-preferences 2.4.1
+
+- Location: `third_party/search-engine/vendor/puppeteer-extra-plugin-user-preferences/`
+- Upstream: https://github.com/berstend/puppeteer-extra/tree/master/packages/puppeteer-extra-plugin-user-preferences
+- Copyright: berstend and contributors
+- License: MIT, full text at
+  `third_party/search-engine/vendor/puppeteer-extra-plugin-user-preferences/LICENSE`
+- Status: **unchanged**. `index.js`, manifest and license are copied from npm
+  release 2.4.1. It supplies preferences data to `user-data-dir`; its
+  `deepmerge@4.3.1` runtime dependency is pinned directly in both manifests.
+
+### puppeteer-extra-plugin-user-data-dir 2.4.1
+
+- Location: `third_party/search-engine/vendor/puppeteer-extra-plugin-user-data-dir/`
+- Upstream: https://github.com/berstend/puppeteer-extra/tree/master/packages/puppeteer-extra-plugin-user-data-dir
+- Copyright: berstend and contributors
+- License: MIT, full text at
+  `third_party/search-engine/vendor/puppeteer-extra-plugin-user-data-dir/LICENSE`
+- Status: **modified**. Version stays 2.4.1. `index.js` keeps its plugin API but
+  writes the preference file and deletes temporary profiles with Node's built-in
+  `fs`; the upstream `fs-extra` and `rimraf 3` dependencies are removed from
+  the vendored manifest. Exact changes are in
   `third_party/search-engine/vendor/PATCHES.md`.
 
 ## Bundled model
@@ -65,7 +88,7 @@ classifier of image tiles, not a language model.
 ## Not vendored
 
 - **npm dependencies.** Restored by `npm run install-deps` from
-  `third_party/search-engine/package-lock.json` (444 pinned entries). Each package
+  `third_party/search-engine/package-lock.json` (445 pinned entries). Each package
   carries its own license in its own directory after install.
 - **Ultralytics YOLO.** AGPL-3.0 toolkit that trained the classifier. Ultralytics
   treats trained models as AGPL-3.0 by default, which is why this project is
