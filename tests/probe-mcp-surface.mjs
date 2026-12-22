@@ -81,6 +81,14 @@ try {
   const extractProps = schemaProps('extract')
   check('extract exposes body_handle + exclude_spans + query',
     ['body_handle', 'exclude_spans', 'query'].every(key => extractProps.includes(key)), extractProps.join(','))
+  const extractRequired = byName.get('extract').inputSchema.required ?? []
+  check('extract schema allows body_handle-only reuse without requiring url',
+    !extractRequired.includes('url') && !extractRequired.includes('body_handle'), extractRequired.join(','))
+  const staleHandle = await client.callTool({ name: 'extract', arguments: { body_handle: 'transient:stale-probe-handle' } })
+  check('handle-only extract passes MCP input validation and reaches the engine cache',
+    staleHandle.isError === true && staleHandle.structuredContent?.error?.code === 'INVALID_ARGUMENT'
+      && /body_handle expired/.test(staleHandle.structuredContent?.error?.message ?? ''),
+    staleHandle.structuredContent?.error?.message ?? String(staleHandle.content?.[0]?.text))
 
   const resultSchema = JSON.stringify(byName.get('search')?.outputSchema ?? {})
   check('search output schema describes link fields',
@@ -160,6 +168,7 @@ try {
   check('description documents opt-in full links and summary fallback defaults',
     /response_content=summary is the default/.test(descriptions.extract)
     && /Explicit response_content=full returns up to max_chars/.test(descriptions.extract)
+    && /url may be omitted for that reuse/.test(descriptions.extract)
     && /shared per query with search_parallel/.test(descriptions.search))
 }
 finally {

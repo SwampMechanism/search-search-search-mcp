@@ -132,6 +132,25 @@ pin `puppeteer-extra-plugin@3.2.3`, `debug@4.4.3` and `deepmerge@4.3.1`
 directly. Details and licenses are in
 `third_party/search-engine/vendor/PATCHES.md` and `THIRD_PARTY_NOTICES.md`.
 
+## v0.3.1 addendum: handle-only reuse and eager first-call discovery
+
+`extract` now accepts a live `body_handle` without a URL. `EvidenceBodyCache`
+resolves the handle directly in the shared in-memory capture cache; the stored
+snapshot identifies its URL and mode. Omitting `mode` with handle-only reuse uses
+that stored mode. URL plus handle still checks both, and expired or mismatched
+handles return structured `INVALID_ARGUMENT`. Response budgets, span exclusion and
+lossless capture are unchanged. Eight synthetic checks in
+`tests/test-extract-reuse.mjs` cover the path, and the MCP surface probe invokes
+`extract` with only a stale handle to prove SDK input validation accepts it.
+
+The root DSH wrapper now defaults `toolLoading` to `eager`, with the compacted
+descriptions and six schemas present in the initial header. `on-demand` stays
+selectable and still requires `load_tools` before the first call. The v0.3.1
+surface probe measures 12,764 chars of eager instructions, descriptions and input
+schemas; its density estimate is 2,970 tokens for the canonical six-tool server
+entries, versus 621 tokens for the on-demand instructions, catalog and loader
+before loading a tool. The v0.3.0 addenda below describe the earlier default.
+
 ## v0.3.0 addendum: context budgets and parallel reuse
 
 The vendored engine changes are in `build/agent.js`, `build/index.js` and the new

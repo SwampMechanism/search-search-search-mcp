@@ -377,11 +377,13 @@ The standalone stdio server has no settings page and continues to read only the
 environment variables in [`config/search-search-search.env.example`](config/search-search-search.env.example).
 
 `toolLoading` controls how DeepSeek Harness sends this server's definitions to a
-model. The default `on-demand` exposes only each tool's purpose line first and loads
-its full schema when the agent needs it, which also keeps research-only definitions
-out of the initial prompt. `eager` sends every schema up front. The setting is a DSH
+model. The default `eager` sends the compacted descriptions and schemas up front, so
+the first `search`, `search_parallel` or `extract` call is immediately callable
+without a `load_tools` round trip. `on-demand` is still available in Settings: it
+exposes only each tool's purpose line until the agent explicitly loads its full
+schema, saving context at the cost of that first step. The setting is a DSH
 MCP-manager launch option, not an engine environment variable; standalone MCP hosts
-are always eager and receive the compacted descriptions and schemas directly.
+are always eager and receive the compacted definitions directly.
 
 `backgroundDelivery` (default on) controls only the Harness Host's automatic
 background-result delivery. With it off, progressive jobs still run and remain
@@ -398,8 +400,10 @@ npm run test:live     # live Google, including a possible visitor check
 npm run test:captcha  # the solver against a cold profile
 ```
 
-`npm test` passes locally with 22, 22, 19, 10, 9, 12, 14, 28, 10, 7 and 18 checks (171 total)
-and runs in CI. The background-search suite exercises the progress collector,
+`npm test` passes locally with 22, 22, 19, 10, 8, 9, 12, 14, 30, 10, 7 and 18 checks (181 total)
+and runs in CI. The extract-reuse suite uses a synthetic retained capture to prove
+handle-only hits, bounded summary and explicit full replies, mode inference, URL and
+mode mismatches, stale handles and refresh conflicts. The background-search suite exercises the progress collector,
 grace/first-result/raw-wait races, non-cancellation of the original promise,
 durable job writes, restart interruption, timeout and atomic acknowledgement.
 The delivery suite uses fake agents to exercise owner tracking, the required
@@ -416,6 +420,24 @@ The live probes open a throwaway profile, so Google often challenges them on
 purpose, which is what they test.
 
 ## Release notes
+
+### v0.3.1 — handle-only extract reuse and immediate DSH tool discovery
+
+- `extract` now accepts a live `body_handle` without `url`. The handle alone reads
+  more of that same in-memory capture (`query`, `exclude_spans`, `exclude_ranges`,
+  bounded `summary` or explicit `full`) with `body_cache="hit"` and no browser
+  fetch. URL plus handle remains supported. A wrong URL or explicit wrong mode is
+  rejected; omitting `mode` reuses the mode that produced the handle. Stale handles,
+  `refresh` conflicts and calls missing both identifiers return structured
+  `INVALID_ARGUMENT` errors instead of crashing input validation.
+- DeepSeek Harness now defaults `toolLoading` to `eager`, so the six compact tool
+  definitions are in the initial tool header and a new session can call
+  `search_parallel` immediately. `on-demand` remains selectable in native Settings
+  for a shorter catalog with `load_tools` before first use. Standalone MCP hosts
+  were already eager.
+- The offline suite grows to **181 checks** and includes eight handle-only cache
+  regression checks plus a live MCP probe proving that omitting `url` passes input
+  validation and reaches the engine cache.
 
 ### v0.3.0 — progressive Google search, hidden background delivery and context budgets
 
@@ -477,19 +499,18 @@ purpose, which is what they test.
 - Tool descriptions start with a purpose line of 100 characters or less, policy
   prose lives in server instructions instead of being repeated per tool, and
   inactive research details stay out of default schemas and instructions. The
-  default eager surface is 10,848 chars (descriptions 2,487, input schemas 7,057,
-  instructions 1,304) against 26,200 before. DSH loads tools on demand by default:
-  its loader, five-line catalog and instructions total 2,246 chars; loading
-  `search` adds 2,630 for 4,876 total. With research enabled that on-demand startup
-  total is 2,762 chars; the large project-memory definitions load only when requested.
-  Set `toolLoading: eager` to restore up-front loading.
-- DSH's token meter prices a tool header at `ceil(JSON chars / 4) + 4`. On the live
-  Harness header with 53 native and MCP tools, the installed server's header prices
-  at **19,080 tokens**; the new eager default prices at **15,701**, DSH's on-demand
-  initial header at **13,314**, and with `search` loaded at **13,991**. The new
-  engine's own entries account for 2,492 of those tokens, or approximately 579
-  density tokens for on-demand instructions, catalog and loader. These are the
-  Harness's fixed-density estimates, not provider-tokenizer measurements.
+  compacted eager surface measured by the probe is 12,764 chars including
+  instructions (1,395), six descriptions and their input schemas.
+- DSH's token meter prices a tool header at `ceil(JSON chars / 4) + 4`. On v0.3.1
+  the probe prices the six eager server entries at **2,970 density tokens**.
+  DSH's `on-demand` alternative uses instructions, a six-line purpose catalog and
+  the loader — approximately **621 density tokens** in the probe before any tool is
+  loaded. v0.3.1 defaults to eager so a fresh session needs no `load_tools` call;
+  choose `toolLoading: on-demand` in Settings when the smaller initial catalog is
+  worth loading each needed schema first. These are fixed-density estimates, not
+  provider-tokenizer measurements. The v0.3.0 live-header measurements, priced at
+  19,080 tokens for the old header, 15,701 eager and 13,314 on-demand initially,
+  remain historical context; tools and instructions have changed since then.
 - A live profile of this build measured why repeats are cheap and cold calls are
   not: a unique Google query took **30,666 ms**, of which link resolution took
   19,448 ms and waited on Google verification countdowns; an exact raw repeat took

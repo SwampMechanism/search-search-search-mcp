@@ -63,7 +63,7 @@ the standalone engine reads the equivalent `SURF_*` environment variables.
 | `env` | none | Extra environment variables, merged last. |
 | `startupTimeoutMs` | `30000` | Budget for the initial connection and tool list. |
 | `toolCallTimeoutMs` | `320000` | Per-call budget. A solved challenge plus a full search needs more than the 60 second default. |
-| `toolLoading` | `on-demand` | DSH exposes only each tool's short purpose line until the agent loads its full schema. `eager` sends every schema up front. Standalone MCP hosts are always eager and receive the compact definitions directly. |
+| `toolLoading` | `eager` | DSH sends the compacted tool schemas up front so the first search/extract call is immediately callable. `on-demand` exposes only each tool's short purpose line until the agent loads it with `load_tools`; it saves context but requires that extra first step. Standalone MCP hosts are always eager. |
 | `backgroundDelivery` | `true` | Deliver finished progressive Google results to the originating agent as non-user background-job context: quiet next-step injection when busy, a job-trigger wake when idle. Off keeps jobs durable and manually collectable with `search_background`, without automatic delivery. |
 
 The repository README documents the server settings themselves.

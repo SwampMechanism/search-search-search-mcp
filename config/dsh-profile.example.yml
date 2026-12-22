@@ -27,9 +27,9 @@
         # searches. Give the host budget room for solver time + search + link
         # resolution so it does not cut the call mid-recovery.
         toolCallTimeoutMs: 320000
-        # DSH exposes a short purpose-line catalog first and loads the full
-        # schema when needed. Use 'eager' to send every schema up front.
-        toolLoading: 'on-demand'
+        # Send the compacted schemas up front so the first tool call needs no
+        # load_tools round trip. Use 'on-demand' for a shorter catalog stub.
+        toolLoading: 'eager'
         env:
           SURF_PROFILE_ROOT: '<HOME>/search-search-search-profile'
           # Google only. No fallback provider is configured on purpose.

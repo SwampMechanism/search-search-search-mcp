@@ -31,7 +31,17 @@ export function readCachedExtraction(input, deps) {
         });
     if (input.refresh)
         return undefined;
-    const result = evidenceBodiesFor(deps.config).get(extractionUrlKey(input.url.trim()), input.mode ?? 'full', input.body_handle);
+    const url = typeof input.url === 'string' ? input.url.trim() : '';
+    if (!url && !input.body_handle)
+        return formatToolResponse(null, {
+            code: 'INVALID_ARGUMENT', message: 'extract requires url or body_handle', retryable: false,
+        });
+    const cache = evidenceBodiesFor(deps.config);
+    // Without a URL the handle identifies one capture. If mode was omitted,
+    // reuse the mode that produced that snapshot instead of forcing full text.
+    const result = url
+        ? cache.get(extractionUrlKey(url), input.mode ?? 'full', input.body_handle)
+        : cache.getByHandle(input.body_handle, input.mode);
     if (result) {
         const needsDeeper = input.deep_read && (input.mode ?? 'full') === 'full' && result.truncated === true
             && String(result.content ?? '').length < MAX_RESEARCH_CAPTURE_CHARS;
@@ -46,7 +56,10 @@ export function readCachedExtraction(input, deps) {
     }
     if (input.body_handle)
         return formatToolResponse(null, {
-            code: 'INVALID_ARGUMENT', message: 'body_handle expired, was evicted, or does not match this URL and mode',
+            code: 'INVALID_ARGUMENT',
+            message: url
+                ? 'body_handle expired, was evicted, or does not match this URL and mode'
+                : 'body_handle expired, was evicted, or does not match the requested mode',
             retryable: false, user_action: 'Use the known URL without body_handle to capture a new snapshot; do not repeat the stale handle.',
         });
     return undefined;
@@ -729,7 +742,7 @@ function parallelResponse(results, t0, deps, provider, cacheStats) {
 }
 export async function extractTool(input, deps) {
     const t0 = Date.now();
-    const url = input.url.trim();
+    const url = typeof input.url === 'string' ? input.url.trim() : '';
     const cached = readCachedExtraction(input, deps);
     if (cached)
         return cached;

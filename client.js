@@ -483,7 +483,7 @@ select.sss-st-input { padding-right: 30px; cursor: pointer; }
       rateLimitPerMin: 10, rateLimitWaitMs: 90000, resolveConcurrency: 3,
       resolveGateMs: 300, resolveBudgetMs: 90000, verifyWaitMs: 45000,
       siteChallengeMs: 30000, command: 'node', startupTimeoutMs: 30000,
-      toolCallTimeoutMs: 320000, toolLoading: 'on-demand', backgroundDelivery: true,
+      toolCallTimeoutMs: 320000, toolLoading: 'eager', backgroundDelivery: true,
     };
 
     const SETTINGS_COPY = {

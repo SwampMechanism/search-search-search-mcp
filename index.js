@@ -65,10 +65,10 @@ export const DEFAULTS = Object.freeze({
   verifyWaitMs: 45_000,
   siteChallengeMs: 30_000,
 
-  // DSH exposes only a catalog stub until the agent loads a tool. This keeps
-  // the MCP schemas out of every system prompt; standalone MCP clients stay
-  // eager and receive the compacted definitions directly.
-  toolLoading: 'on-demand',
+  // DSH sends the compacted schemas up front so the first search/extract call
+  // is immediately callable. 'on-demand' remains selectable for profiles that
+  // prefer a short catalog stub and explicitly load_tools before first use.
+  toolLoading: 'eager',
   // Wake the originating agent when a progressive Google search finishes.
   // The MCP server still exposes durable jobs for manual collection when off.
   backgroundDelivery: true,

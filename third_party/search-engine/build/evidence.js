@@ -344,6 +344,13 @@ export class EvidenceBodyCache {
             return undefined;
         return { ...entry.value, body_handle: key, body_expires_at: new Date(entry.expires).toISOString() };
     }
+    getByHandle(id, mode) {
+        this.prune();
+        const entry = typeof id === 'string' ? this.entries.get(id) : undefined;
+        if (!entry || (mode !== undefined && entry.mode !== mode))
+            return undefined;
+        return { ...entry.value, body_handle: id, body_expires_at: new Date(entry.expires).toISOString() };
+    }
     stats() {
         this.prune();
         return { entries: this.entries.size, bytes: this.bytes, max_bytes: this.maxBytes, ttl_ms: this.ttlMs };
