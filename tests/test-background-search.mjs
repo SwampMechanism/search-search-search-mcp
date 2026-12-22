@@ -9,6 +9,15 @@ import path from 'node:path'
 import { BackgroundJobStore, SearchProgress, backgroundConfigFromEnv } from '../third_party/search-engine/build/background.js'
 
 const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms))
+// waitForInitial deliberately unrefs its own timer so a completed partial
+// response never keeps a process alive. Node 22's test runner treats an awaited
+// promise with no referenced handles as finished and cancels the subtest. Hold
+// one referenced timer for the duration of those await calls only; the code
+// under test still runs with its timer unref'd.
+async function keepAlive(promise) {
+  const handle = setTimeout(() => {}, 60_000)
+  try { return await promise } finally { clearTimeout(handle) }
+}
 function deferred() {
   let resolve, reject
   const promise = new Promise((a, b) => { resolve = a; reject = b })
@@ -127,7 +136,7 @@ test('waitForInitial: returns ready rows at grace while the in-flight full respo
   ] })
   progress.handle({ type: 'settled', queryIndex: 0, targetIndex: 0, outcome: { url: 'https://example.test/ready' } })
   const started = Date.now()
-  const result = await progress.waitForInitial(full.promise, { enabled: true, graceMs: 35, firstResultMs: 500, rawWaitMs: 500 })
+  const result = await keepAlive(progress.waitForInitial(full.promise, { enabled: true, graceMs: 35, firstResultMs: 500, rawWaitMs: 500 }))
   const elapsed = Date.now() - started
   assert.equal(result.kind, 'partial')
   assert.ok(elapsed >= 25 && elapsed < 300, `partial came after grace (${elapsed}ms)`)
@@ -151,7 +160,7 @@ test('waitForInitial: no ready rows waits firstResultMs, and all-settled failure
   ] })
   pending.handle({ type: 'settled', queryIndex: 0, targetIndex: 0, outcome: { url: null } })
   const a = Date.now()
-  const failed = await pending.waitForInitial(new Promise(() => {}), { enabled: true, graceMs: 15, firstResultMs: 70, rawWaitMs: 500 })
+  const failed = await keepAlive(pending.waitForInitial(new Promise(() => {}), { enabled: true, graceMs: 15, firstResultMs: 70, rawWaitMs: 500 }))
   const elapsed = Date.now() - a
   assert.equal(failed.kind, 'partial')
   assert.ok(elapsed >= 50 && elapsed < 350, `zero rows waited for first result (${elapsed}ms)`)
@@ -163,7 +172,7 @@ test('waitForInitial: no ready rows waits firstResultMs, and all-settled failure
   allFailed.handle({ type: 'targets', queryIndex: 0, targets: [{ title: 'Failed', url: 'https://www.google.com/url?q=failed' }] })
   allFailed.handle({ type: 'settled', queryIndex: 0, targetIndex: 0, outcome: { url: null } })
   const c = Date.now()
-  const failedEarly = await allFailed.waitForInitial(new Promise(() => {}), { enabled: true, graceMs: 15, firstResultMs: 400, rawWaitMs: 500 })
+  const failedEarly = await keepAlive(allFailed.waitForInitial(new Promise(() => {}), { enabled: true, graceMs: 15, firstResultMs: 400, rawWaitMs: 500 }))
   const failedEarlyElapsed = Date.now() - c
   assert.equal(failedEarly.kind, 'partial')
   assert.ok(failedEarlyElapsed >= 8 && failedEarlyElapsed < 250, `all-settled failures did not wait for firstResultMs (${failedEarlyElapsed}ms)`)
@@ -172,7 +181,7 @@ test('waitForInitial: no ready rows waits firstResultMs, and all-settled failure
 
   const none = new SearchProgress({ tool: 'search', queries: ['raw slow'], limit: 5 })
   const b = Date.now()
-  const raw = await none.waitForInitial(new Promise(() => {}), { enabled: true, graceMs: 15, firstResultMs: 300, rawWaitMs: 35 })
+  const raw = await keepAlive(none.waitForInitial(new Promise(() => {}), { enabled: true, graceMs: 15, firstResultMs: 300, rawWaitMs: 35 }))
   const rawElapsed = Date.now() - b
   assert.equal(raw.kind, 'partial')
   assert.ok(rawElapsed >= 25 && rawElapsed < 250, `raw wait fired independently (${rawElapsed}ms)`)
