@@ -27,6 +27,9 @@
         # searches. Give the host budget room for solver time + search + link
         # resolution so it does not cut the call mid-recovery.
         toolCallTimeoutMs: 320000
+        # DSH exposes a short purpose-line catalog first and loads the full
+        # schema when needed. Use 'eager' to send every schema up front.
+        toolLoading: 'on-demand'
         env:
           SURF_PROFILE_ROOT: '<HOME>/search-search-search-profile'
           # Google only. No fallback provider is configured on purpose.
@@ -87,10 +90,22 @@
           # the same traffic merely spaced out.
           SURF_RATE_LIMIT_PER_MIN: '10'
           SURF_RATE_LIMIT_WAIT_MS: '90000'
-          # A degraded result set (unresolved links) is cached for 5 minutes;
-          # everything else 15 minutes instead of the 24 h default.
+          # Raw results are cached per query for 15 minutes (search_parallel
+          # reuses the same entries); a degraded set lasts 5 minutes.
           SURF_CACHE_TTL_SEARCH_MS: '900000'
           SURF_TELEMETRY: 'false'
+          # Fresh Google searches may return an early partial while redirects
+          # and extraction finish in the same MCP process. Jobs are durable and
+          # search_background lists/checks/collects them. This manual fragment
+          # has no bundle Host watcher; the installed bundle adds automatic
+          # delivery as hidden background context (typed setting
+          # backgroundDelivery: true by default).
+          SURF_BACKGROUND_SEARCH: 'true'
+          SURF_BACKGROUND_GRACE_MS: '1200'
+          SURF_BACKGROUND_FIRST_RESULT_MS: '5000'
+          SURF_BACKGROUND_RAW_WAIT_MS: '8000'
+          SURF_BACKGROUND_JOB_TIMEOUT_MS: '360000'
+          # SURF_BACKGROUND_JOBS_DIR: '<HOME>/search-search-search-profile/cache/background-jobs'
           # Opt-in trace: without it nothing is written. The file records per-link
           # resolution routes, per-search phase timing and the health endpoint's
           # view of the limiter, which is what makes a slow search debuggable.

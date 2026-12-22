@@ -238,6 +238,8 @@ await check('live CAPTCHA edit disposes the old server registration and starts o
     assert.equal(launches[0].launch.env.SURF_CAPTCHA_VISION_URL, profile.captchaVisionUrl)
     assert.equal(launches[0].launch.command, 'node')
     assert.equal(launches[0].launch.toolCallTimeoutMs, 320000)
+    assert.equal(DEFAULTS.toolLoading, 'on-demand')
+    assert.equal(launches[0].launch.toolLoading, 'on-demand')
 
     const writeSymbol = Object.getOwnPropertySymbols(cfg.captchaAuto).find(symbol => String(symbol).includes('volatile.write'))
     assert.ok(writeSymbol, 'volatile reference exposes the loader write protocol')
@@ -246,7 +248,7 @@ await check('live CAPTCHA edit disposes the old server registration and starts o
     }
 
     // OFF: the switch must reach the environment and replace the running process.
-    const next = Config({ ...profile, captchaAuto: false, captchaClassifier: false, rateLimitPerMin: 4 })
+    const next = Config({ ...profile, captchaAuto: false, captchaClassifier: false, rateLimitPerMin: 4, toolLoading: 'eager' })
     await listeners[0](next, async () => { updateLiveRefs(next) })
     assert.equal(launches.length, 2, 'one replacement registration')
     assert.equal(launches[0].active, false, 'old registration was disposed')
@@ -255,6 +257,7 @@ await check('live CAPTCHA edit disposes the old server registration and starts o
     assert.equal(launches[1].launch.env.SURF_CAPTCHA_CLASSIFY, 'off')
     assert.equal(launches[1].launch.env.SURF_RATE_LIMIT_PER_MIN, '4')
     assert.equal(launches[1].launch.env.SURF_CAPTCHA_VISION_URL, undefined)
+    assert.equal(launches[1].launch.toolLoading, 'eager')
     assert.equal(cfg.captchaAuto.get(), false)
 
     // A repeated notification with an identical resolved launch is a no-op.
@@ -272,6 +275,7 @@ await check('live CAPTCHA edit disposes the old server registration and starts o
     assert.equal(launches[2].launch.env.SURF_CAPTCHA_AUTO, 'on')
     assert.equal(launches[2].launch.env.SURF_CAPTCHA_VISION_URL, profile.captchaVisionUrl)
     assert.equal(launches[2].launch.env.SURF_RATE_LIMIT_PER_MIN, '10')
+    assert.equal(launches[2].launch.toolLoading, 'on-demand')
 
     for (const cleanup of cleanups) cleanup()
     assert.equal(launches[2].active, false, 'disposal unregisters the server')

@@ -14,11 +14,12 @@ window.__ModuleLoader__.load({
     const h = React.createElement;
 
     const PREFIXES = ['mcp__search-search-search__', 'mcp_search-search-search_'];
-    const RAW_TOOLS = ['search', 'search_parallel', 'extract', 'scholar_search', 'health'];
+    const RAW_TOOLS = ['search', 'search_parallel', 'search_background', 'extract', 'scholar_search', 'health'];
 
     const LABELS = {
       search: { running: 'Search using Google', ok: 'Search using Google', error: 'Search using Google', stopped: 'Search using Google' },
       search_parallel: { running: 'Search using Google', ok: 'Search using Google', error: 'Search using Google', stopped: 'Search using Google' },
+      search_background: { running: 'Collect background search', ok: 'Collect background search', error: 'Collect background search', stopped: 'Collect background search' },
       extract: { running: 'Read page', ok: 'Read page', error: 'Read page', stopped: 'Read page' },
       scholar_search: { running: 'Search using Google Scholar', ok: 'Search using Google Scholar', error: 'Search using Google Scholar', stopped: 'Search using Google Scholar' },
       health: { running: 'Check MCP server', ok: 'Check MCP server', error: 'Check MCP server', stopped: 'Check MCP server' },
@@ -331,6 +332,12 @@ select.sss-st-input { padding-right: 30px; cursor: pointer; }
         }
       }
       if (raw === 'extract') return stringField(args, 'url');
+      if (raw === 'search_background') {
+        const ids = args !== null && Array.isArray(args.job_ids)
+          ? args.job_ids.filter(value => typeof value === 'string' && value !== '')
+          : [];
+        return ids.length ? ids.join(' · ') : 'all background searches';
+      }
       return stringField(args, 'query');
     }
 
@@ -476,7 +483,7 @@ select.sss-st-input { padding-right: 30px; cursor: pointer; }
       rateLimitPerMin: 10, rateLimitWaitMs: 90000, resolveConcurrency: 3,
       resolveGateMs: 300, resolveBudgetMs: 90000, verifyWaitMs: 45000,
       siteChallengeMs: 30000, command: 'node', startupTimeoutMs: 30000,
-      toolCallTimeoutMs: 320000,
+      toolCallTimeoutMs: 320000, toolLoading: 'on-demand', backgroundDelivery: true,
     };
 
     const SETTINGS_COPY = {
@@ -568,6 +575,12 @@ select.sss-st-input { padding-right: 30px; cursor: pointer; }
         startupTimeoutMsHelp: 'How long Harness waits for the MCP server to start.',
         toolCallTimeoutMs: 'Tool call timeout (ms)',
         toolCallTimeoutMsHelp: 'Host budget for one search, extraction or research call, including CAPTCHA recovery.',
+        toolLoading: 'Tool definitions in the model prompt',
+        toolLoadingHelp: 'On demand exposes a short catalog first and loads full schemas when the agent needs them, saving context. Eager sends every schema up front. Applies to DeepSeek Harness; plain MCP clients stay eager.',
+        toolLoadingEager: 'All tools up front',
+        toolLoadingOnDemand: 'On demand',
+        backgroundDelivery: 'Deliver finished searches automatically',
+        backgroundDeliveryHelp: 'On: an early partial Google answer finishes in the background and wakes this same agent with the remaining URLs and extracted text. Off: progressive jobs still run, but collect them manually with search_background.',
       },
       ru: {
         nav: 'Search Search Search',
@@ -657,6 +670,12 @@ select.sss-st-input { padding-right: 30px; cursor: pointer; }
         startupTimeoutMsHelp: 'Сколько Harness ждёт запуска MCP-сервера.',
         toolCallTimeoutMs: 'Таймаут вызова инструмента (мс)',
         toolCallTimeoutMsHelp: 'Бюджет Harness на один поиск, извлечение или исследование, включая выход из капчи.',
+        toolLoading: 'Определения инструментов в промпте модели',
+        toolLoadingHelp: 'По требованию: сначала только короткий каталог, полные схемы загружаются, когда агенту нужен инструмент — экономия контекста. Все сразу: отправлять каждую схему заранее. Работает в DeepSeek Harness; обычные MCP-клиенты всегда получают инструменты сразу.',
+        toolLoadingEager: 'Все сразу',
+        toolLoadingOnDemand: 'По требованию',
+        backgroundDelivery: 'Автоматически доставлять завершённые поиски',
+        backgroundDeliveryHelp: 'Включено: ранний частичный ответ Google дополняется в фоне, а этот же агент получает оставшиеся ссылки и извлечённый текст. Выключено: фоновые задачи работают, но их собирают вручную через search_background.',
       },
     };
 
@@ -683,6 +702,7 @@ select.sss-st-input { padding-right: 30px; cursor: pointer; }
           { field: 'humanlikeMode', kind: 'select', options: ['off', 'inline', 'background'], optionPrefix: 'humanlike' },
           { field: 'idleCloseMs', kind: 'number', min: 0, max: 86400000, step: 1000, integer: true },
           { field: 'usePool', kind: 'toggle' },
+          { field: 'backgroundDelivery', kind: 'toggle' },
         ],
       },
       {
@@ -706,6 +726,7 @@ select.sss-st-input { padding-right: 30px; cursor: pointer; }
           { field: 'command', kind: 'text', required: true },
           { field: 'startupTimeoutMs', kind: 'number', min: 1000, max: 600000, step: 1000, integer: true },
           { field: 'toolCallTimeoutMs', kind: 'number', min: 5000, max: 3600000, step: 5000, integer: true },
+          { field: 'toolLoading', kind: 'select', options: ['eager', 'on-demand'], optionPrefix: 'toolLoading' },
         ],
       },
     ];
@@ -852,7 +873,7 @@ select.sss-st-input { padding-right: 30px; cursor: pointer; }
               'aria-describedby': describedBy,
               onChange: (event) => { void writeField(meta.field, event.target.value, label); },
             }, meta.options.map(option => h('option', { key: option, value: option },
-              meta.optionPrefix ? t(`${meta.optionPrefix}${option.charAt(0).toUpperCase()}${option.slice(1)}`) : option))),
+        meta.optionPrefix ? t(`${meta.optionPrefix}${option.charAt(0).toUpperCase()}${option.slice(1).replace(/-([a-z])/g, (_, letter) => letter.toUpperCase())}`) : option))),
             h('p', { className: 'sss-st-help', id: describedBy }, help),
           );
         }

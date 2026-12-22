@@ -71,8 +71,8 @@ const ctx = {
 
 plugin.apply(ctx)
 
-assert.equal(keys.length, 10, 'five tools must register for both naming forms')
-for (const tool of ['search', 'search_parallel', 'extract', 'scholar_search', 'health']) {
+    assert.equal(keys.length, 12, 'six tools must register for both naming forms')
+    for (const tool of ['search', 'search_parallel', 'search_background', 'extract', 'scholar_search', 'health']) {
   assert.ok(keys.includes(`mcp__search-search-search__${tool}`), `missing double-underscore key for ${tool}`)
   assert.ok(keys.includes(`mcp_search-search-search_${tool}`), `missing single-underscore key for ${tool}`)
 }
@@ -86,4 +86,3 @@ assert.equal(row.type, 'div')
 assert.equal(row.props.className, 'sss-card')
 
 console.log(`client surface: ${keys.length} toolview keys registered, row renders`)
-

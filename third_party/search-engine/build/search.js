@@ -1,6 +1,6 @@
 import { detectBlock, dismissConsent } from './browser.js';
 import { canonicalUrl } from './linkDiscovery.js';
-import { continueGoogleVerification } from './googleVerify.js';
+import { continueGoogleVerification, parseGoogleVerificationScript, solveGoogleChallenge, verificationNavigationTarget } from './googleVerify.js';
 import { appendFileSync } from 'node:fs';
 export function logDebug(message) {
     // [debug-log] The resolver trace is opt-in: without SURF_DEBUG_LOG nothing is
@@ -25,7 +25,7 @@ const GOOGLE_VERIFY_WAIT_MS = Math.min(Math.max(Number(process.env.SURF_VERIFY_W
 function logVerification(stage, outcome) {
     if (!outcome.seen)
         return;
-    logDebug(`[google-verify] ${stage} delay=${outcome.delayMs}ms auto=${outcome.autoContinueMs}ms clicked=${outcome.clicked} waited=${outcome.elapsedMs}ms stillShowing=${outcome.active}`);
+    logDebug(`[google-verify] ${stage} delay=${outcome.delayMs}ms auto=${outcome.autoContinueMs}ms clicks=${outcome.clicks ?? (outcome.clicked ? 1 : 0)} waited=${outcome.elapsedMs}ms stillShowing=${outcome.active}`);
 }
 export class CaptchaError extends Error {
     userAction;
@@ -100,11 +100,16 @@ export async function resolveGoogleResult(value, fetchFn = fetch, wait = sleep) 
     if (!googleRedirect(value))
         return { reason: 'unsupported_google_url' };
     const visited = new Set();
-    const deadline = Date.now() + 15_000;
-    for (let hop = 0; hop < 3; hop++) {
-        if (visited.has(url.href))
+    // The HTTP gate spaces requests globally; budget for a queue of concurrent
+    // query resolvers rather than cancelling requests while they wait their turn.
+    let deadline = Date.now() + 60_000;
+    let allowSameHop = false;
+    let referer = null;
+    for (let hop = 0; hop < 5; hop++) {
+        if (visited.has(url.href) && !allowSameHop)
             return { reason: 'redirect_loop' };
         visited.add(url.href);
+        allowSameHop = false;
         const direct = url.searchParams.get('q') || url.searchParams.get('url');
         const directUrl = direct ? externalHttpUrl(direct) : undefined;
         if (directUrl)
@@ -114,8 +119,13 @@ export async function resolveGoogleResult(value, fetchFn = fetch, wait = sleep) 
             if (remaining <= 0)
                 return { reason: 'redirect_deadline' };
             const response = await fetchFn(url, {
-                redirect: 'manual', signal: AbortSignal.timeout(Math.min(3_000, remaining)),
+                redirect: 'manual', signal: AbortSignal.timeout(Math.min(20_000, remaining)),
+                ...(referer ? { headers: { referer } } : {}),
             });
+            const debugHttp = Boolean(process.env.SURF_DEBUG_FETCH);
+            if (debugHttp)
+                logDebug(`[http-resolve] hop=${hop} status=${response.status} location=${response.headers.get('location')}`);
+            referer = null;
             if (response.status >= 300 && response.status < 400) {
                 const location = response.headers.get('location');
                 await response.body?.cancel();
@@ -139,16 +149,42 @@ export async function resolveGoogleResult(value, fetchFn = fetch, wait = sleep) 
             if (reader) {
                 const decoder = new TextDecoder();
                 try {
-                    while (html.length < 32_768 && !/<\/head>/i.test(html)) {
+                    while (html.length < 65_536 && !/<\/html>/i.test(html)) {
                         const part = await reader.read();
                         if (part.done)
                             break;
                         html += decoder.decode(part.value, { stream: true });
                     }
+                    html += decoder.decode();
                 }
                 finally {
                     await reader.cancel();
                 }
+            }
+            const verification = parseGoogleVerificationScript(html);
+            if (verification !== null) {
+                // Plain HTTP gets the same countdown interstitial as the browser:
+                // wait out its client timer, then redeem its redirect token over
+                // HTTP instead of occupying a browser page for 0.6-30 seconds.
+                if (verification.delayMs > 45_000)
+                    return { reason: 'verification_required' };
+                const solved = verification.challengeString === '' ? null : solveGoogleChallenge(verification.challengeString);
+                if (verification.challengeString !== '' && solved === null)
+                    return { reason: 'verification_required' };
+                const nextUrl = verificationNavigationTarget(verification, url.href, solved);
+                if (!nextUrl)
+                    return { reason: 'verification_required' };
+                if (debugHttp)
+                    logDebug(`[http-resolve] verification delay=${verification.delayMs}ms auto=${verification.autoContinueMs}ms challenge=${verification.challengeString.length} redeem=${nextUrl}`);
+                const readyAt = Date.now() + verification.delayMs + 100;
+                deadline = Math.max(deadline, readyAt + 30_000);
+                if (hop >= 4)
+                    return { reason: 'verification_required' };
+                await wait(Math.max(0, readyAt - Date.now()));
+                referer = url.href;
+                url = new URL(nextUrl);
+                allowSameHop = true;
+                continue;
             }
             const refresh = delayedRedirect(html.slice(0, 32_768));
             if (refresh) {
@@ -191,7 +227,9 @@ export async function resolveGoogleResult(value, fetchFn = fetch, wait = sleep) 
             await wait(refresh.delay);
             url = next;
         }
-        catch {
+        catch (error) {
+            if (process.env.SURF_DEBUG_FETCH)
+                logDebug(`[http-resolve] error=${error?.message ?? error}`);
             return { reason: 'redirect_request_failed' };
         }
     }
@@ -523,6 +561,9 @@ export async function search(page, query, limit = 10, opts = {}) {
                     locale: opts.locale,
                     waitErr: pageNo === 0 ? waitErr : null,
                     healing: opts.healing,
+                    query,
+                    queryIndex: opts.progressQueryIndex ?? 0,
+                    onProgress: opts.onProgress,
                 });
             }
             catch (error) {
@@ -668,6 +709,19 @@ export async function pickAndScoreResults(page, limit, opts = {}) {
         }
         accepted.push(r);
     }
+    // [background-progress] Publish the parsed targets and each settled link
+    // while this same search keeps resolving. The MCP handler can therefore
+    // return the ready prefix without restarting the query or cancelling these
+    // workers; the native broker forwards the same events over its socket.
+    const reportProgress = (event) => {
+        try {
+            opts.onProgress?.({ ...event, query: opts.query, queryIndex: opts.queryIndex ?? 0 });
+        }
+        catch {
+            // A consumer losing interest must never break the search itself.
+        }
+    };
+    reportProgress({ type: 'targets', targets: accepted.map((row) => ({ ...row })) });
     // [resolution-fanout] Resolving result links one at a time dominated a search:
     // every opaque /goto or /url token ended in a page navigation of several
     // seconds, and a ten-link SERP multiplied that by ten. Independent links now
@@ -696,24 +750,39 @@ export async function pickAndScoreResults(page, limit, opts = {}) {
     // be resolved again by a page navigation. Hand the fetch the same cookie header
     // and referer the browser would send: a token that answers 302 here costs one
     // round trip instead of a navigation.
-    const googleCookies = await (async () => {
+    const googleCookieJar = await (async () => {
         if (browserContext === null)
-            return '';
+            return new Map();
         try {
             const cookies = await browserContext.cookies('https://www.google.com');
-            return cookies.map((cookie) => `${cookie.name}=${cookie.value}`).join('; ');
+            return new Map(cookies.map((cookie) => [cookie.name, cookie.value]));
         }
         catch {
-            return '';
+            return new Map();
         }
     })();
-    const googleFetch = (url, opts = {}) => {
-        const headers = { ...(opts.headers ?? {}), referer: 'https://www.google.com/' };
-        if (googleCookies)
-            headers.cookie = googleCookies;
-        return fetch(url, { ...opts, headers });
+    const googleCookieHeader = () => [...googleCookieJar].map(([name, value]) => `${name}=${value}`).join('; ');
+    const googleFetch = async (url, opts = {}) => {
+        const headers = { referer: 'https://www.google.com/', ...(opts.headers ?? {}) };
+        const cookieHeader = googleCookieHeader();
+        if (cookieHeader)
+            headers.cookie = cookieHeader;
+        const response = await withResolutionGate(() => fetch(url, { ...opts, headers }));
+        // Countdown responses rotate Google's short-lived cookies. Retain them for
+        // the HTTP redemption request; unlike a browser, fetch has no cookie jar.
+        for (const setCookie of response.headers.getSetCookie?.() ?? []) {
+            const pair = setCookie.split(';', 1)[0];
+            const separator = pair.indexOf('=');
+            if (separator > 0)
+                googleCookieJar.set(pair.slice(0, separator), pair.slice(separator + 1));
+        }
+        if (process.env.SURF_DEBUG_FETCH) {
+            const body = await response.clone().text().catch(() => '');
+            logDebug(`[http-debug] status=${response.status} location=${response.headers.get('location')} type=${response.headers.get('content-type')} bytes=${body.length} body=${JSON.stringify(body.slice(0, process.env.SURF_DEBUG_FETCH === 'full' ? 50_000 : 1_500))}`);
+        }
+        return response;
     };
-    const resolveOne = async (target, tab) => {
+    const resolveOne = async (target, getTab) => {
         // [resolve-timing] Resolution is the whole cost of a search; keep a per-link
         // duration so the slow path can be attributed instead of guessed at.
         const started = Date.now();
@@ -730,7 +799,7 @@ export async function pickAndScoreResults(page, limit, opts = {}) {
         })();
         let outcome = { reason: 'page_required' };
         if (tokenPath !== '/url') {
-            outcome = await withResolutionGate(() => resolveGoogleResult(target.url, googleFetch))
+            outcome = await resolveGoogleResult(target.url, googleFetch)
                 .catch(() => ({ reason: 'redirect_request_failed' }));
             // [verify-fastfail] A notice page without a redirect target is Google
             // saying "not now, ask the browser". Re-asking over HTTP 0.9 s later
@@ -738,13 +807,15 @@ export async function pickAndScoreResults(page, limit, opts = {}) {
             // anyway, so the retry only adds a second per opaque link.
             if (!outcome.url && outcome.reason !== 'verification_required') {
                 await sleep(900);
-                outcome = await withResolutionGate(() => resolveGoogleResult(target.url, googleFetch))
+                outcome = await resolveGoogleResult(target.url, googleFetch)
                     .catch(() => ({ reason: 'redirect_request_failed' }));
             }
             if (outcome.url)
                 outcome.via = 'fetch';
+            logDebug(`[fast-path] ${Date.now() - started}ms path=${tokenPath} via=${outcome.url ? 'fetch' : 'miss'} reason=${outcome.reason ?? 'none'}`);
         }
         if (!outcome.url) {
+            const tab = await getTab();
             outcome = await resolveGoogleResultViaPage(tab, target.url).catch(() => ({ reason: 'page_resolution_failed' }));
             if (outcome.url)
                 outcome.via = 'page';
@@ -771,8 +842,17 @@ export async function pickAndScoreResults(page, limit, opts = {}) {
     let verificationStreak = 0;
     const workers = Array.from({ length: Math.min(CONCURRENCY, accepted.length) }, async (_, workerIndex) => {
         let tab = page;
-        if (workerIndex > 0 && browserContext !== null)
-            tab = await browserContext.newPage().catch(() => page);
+        let ownsTab = false;
+        const getTab = async () => {
+            if (tab === page && workerIndex > 0 && browserContext !== null) {
+                const ownTab = await browserContext.newPage().catch(() => null);
+                if (ownTab !== null) {
+                    tab = ownTab;
+                    ownsTab = true;
+                }
+            }
+            return tab;
+        };
         try {
             while (resolvedCount < limit) {
                 if (verificationStreak >= VERIFY_STREAK_STOP)
@@ -782,8 +862,9 @@ export async function pickAndScoreResults(page, limit, opts = {}) {
                 const index = nextTarget++;
                 if (index >= accepted.length)
                     return;
-                const outcome = await resolveOne(accepted[index], tab);
+                const outcome = await resolveOne(accepted[index], getTab);
                 outcomeById[index] = outcome;
+                reportProgress({ type: 'settled', targetIndex: index, outcome: { ...outcome } });
                 if (outcome.url) {
                     resolvedCount++;
                     verificationStreak = 0;
@@ -797,7 +878,7 @@ export async function pickAndScoreResults(page, limit, opts = {}) {
             }
         }
         finally {
-            if (tab !== page)
+            if (ownsTab)
                 await tab.close().catch(() => { });
         }
     });

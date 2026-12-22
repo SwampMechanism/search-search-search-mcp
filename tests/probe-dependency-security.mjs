@@ -59,8 +59,8 @@ const originalEnv = Object.fromEntries(['SURF_EXTRACT_OFFICE_PARSER', 'SURF_EXTR
 try {
   const requiredNode = '>=22.23.4 <23 || >=24.22.1 <25 || >=26.12.1'
   const pins = [rootPackage, enginePackage]
-  check('v0.2.2 manifests pin OfficeParser 8.9.1 and yauzl 3.4.0',
-    rootPackage.version === '0.2.2'
+  check('release manifests pin OfficeParser 8.9.1 and yauzl 3.4.0',
+    rootPackage.version === '0.3.0'
       && pins.every(item => item.dependencies.officeparser === '8.9.1' && item.dependencies.yauzl === '3.4.0' && item.engines.node === requiredNode),
     `${rootPackage.version}; engine Node ${enginePackage.engines.node}`)
   const stealthVendor = path.join(engineRoot, 'vendor', 'puppeteer-extra-plugin-stealth')

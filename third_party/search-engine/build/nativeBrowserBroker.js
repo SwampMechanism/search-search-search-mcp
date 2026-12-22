@@ -97,10 +97,10 @@ export class SharedNativeBrowser {
         return await this.call('$status', []);
     }
     async search(query, limit, opts = {}) {
-        return await this.call('search', [query, limit, { locale: opts.locale, pages: opts.pages }]);
+        return await this.call('search', [query, limit, { locale: opts.locale, pages: opts.pages }], opts.onProgress);
     }
     async searchMany(queries, limit, opts = {}) {
-        return await this.call('searchMany', [queries, limit, { locale: opts.locale, pages: opts.pages }]);
+        return await this.call('searchMany', [queries, limit, { locale: opts.locale, pages: opts.pages }], opts.onProgress);
     }
     async scholar(query, limit, locale) {
         return await this.call('scholar', [query, limit, locale]);
@@ -112,7 +112,7 @@ export class SharedNativeBrowser {
         this.rejectPending(new Error('native browser broker client closed'));
         this.currentStatus = { state: 'disconnected' };
     }
-    async call(method, args) {
+    async call(method, args, onProgress) {
         const token = await brokerToken(this.config.profileDir);
         await this.ensureConnected();
         const socket = this.socket;
@@ -135,7 +135,7 @@ export class SharedNativeBrowser {
                 this.pending.delete(id);
                 pending.reject(new Error(`native browser broker method timed out: ${method}`));
             }, 5 * 60_000);
-            this.pending.set(id, { resolve: resolveCall, reject, timer });
+            this.pending.set(id, { resolve: resolveCall, reject, timer, progress: onProgress });
             socket.write(`${JSON.stringify(request)}\n`, (error) => {
                 if (!error)
                     return;
@@ -233,6 +233,15 @@ export class SharedNativeBrowser {
             const pending = this.pending.get(response.id);
             if (!pending)
                 continue;
+            if (response.progress !== undefined) {
+                try {
+                    pending.progress?.(response.progress);
+                }
+                catch {
+                    // Progress is advisory; a consumer error cannot fail the broker call.
+                }
+                continue;
+            }
             clearTimeout(pending.timer);
             this.pending.delete(response.id);
             if (response.ok)

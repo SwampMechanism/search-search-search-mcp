@@ -267,7 +267,7 @@ export class NativeChromeBrowser {
                         return;
                     const query = queries[index];
                     try {
-                        rows[index] = { query, outcome: await this.searchOnPage(query, limit, opts, lane) };
+                        rows[index] = { query, outcome: await this.searchOnPage(query, limit, { ...opts, progressQueryIndex: index }, lane) };
                     }
                     catch (error) {
                         if (error instanceof CaptchaError) {
@@ -339,6 +339,9 @@ export class NativeChromeBrowser {
             let aggregate = await pickAndScoreResults(page, limit, {
                 locale: opts.locale,
                 healing: opts.healing,
+                query,
+                queryIndex: opts.progressQueryIndex ?? 0,
+                onProgress: opts.onProgress,
             });
             // [serp-pages] same opt-in depth as the Playwright path: follow the
             // start=10/20 pages only when the caller asked for more than one.

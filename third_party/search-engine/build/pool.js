@@ -54,7 +54,7 @@ export class SearchPool {
     async runMany(queries, limit = 10, opts) {
         if (!this.warmed)
             await this.warm();
-        return Promise.all(queries.map((q) => this.searchOne(q, limit, opts)));
+        return Promise.all(queries.map((q, index) => this.searchOne(q, limit, opts?.onProgress ? { ...opts, progressQueryIndex: index } : opts)));
     }
     async searchOne(query, limit, opts) {
         if (!this.warmed)

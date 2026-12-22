@@ -1,4 +1,5 @@
 import { formatToolResponse } from './response.js';
+import { compactSearchMeta } from './metadataBudget.js';
 import { evidenceTerms } from './evidence.js';
 import { usableEvidence } from './extractionQuality.js';
 import { requirementContract } from './researchRequirements.js';
@@ -42,11 +43,11 @@ export function attachSearchEvidence(result, goal, parallel = false, requirement
     });
     return formatToolResponse({
         ...data,
-        meta: { ...meta, ...(requirements?.length ? { research_contract: requirementContract(groups, requirements, requestId) } : {}), evidence: {
+        meta: compactSearchMeta({ ...meta, ...(requirements?.length ? { research_contract: requirementContract(groups, requirements, requestId) } : {}), evidence: {
                 ...(goal ? { goal } : {}),
                 answerability: 'not_assessed',
                 semantic_assessment: 'host_required',
                 questions,
-            } },
+            } }),
     });
 }

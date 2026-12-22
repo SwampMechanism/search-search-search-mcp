@@ -131,17 +131,17 @@ if (process.platform !== 'win32' && process.platform !== 'linux') {
 function response(socket, value) {
     socket.write(`${JSON.stringify({ ...value, brokerPid: process.pid })}\n`);
 }
-async function invoke(request) {
+async function invoke(request, socket) {
     if (request.method === '$status')
         return { state: 'connected', pid: process.pid };
     const { browser, healing } = await getRuntime();
     if (request.method === 'search') {
         const [query, limit, options] = request.args;
-        return await browser.search(query, limit, { ...options, healing });
+        return await browser.search(query, limit, { ...options, healing, onProgress: (event) => response(socket, { id: request.id, progress: event }) });
     }
     if (request.method === 'searchMany') {
         const [queries, limit, options] = request.args;
-        return await browser.searchMany(queries, limit, { ...options, healing });
+        return await browser.searchMany(queries, limit, { ...options, healing, onProgress: (event) => response(socket, { id: request.id, progress: event }) });
     }
     if (request.method === 'scholar') {
         const [query, limit, locale] = request.args;
@@ -162,7 +162,7 @@ async function handle(socket, line) {
             throw new Error('native browser broker authentication failed');
         if (!request.id || !Array.isArray(request.args))
             throw new Error('invalid native browser broker request');
-        const operation = () => invoke(request);
+        const operation = () => invoke(request, socket);
         const current = requestTail.then(operation, operation);
         requestTail = current.then(() => undefined, () => undefined);
         const result = await current;

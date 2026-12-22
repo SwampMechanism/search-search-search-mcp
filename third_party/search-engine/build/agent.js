@@ -6,6 +6,7 @@ import { RateLimiter, RateLimitedError } from './limiter.js';
 import { HumanlikeBehavior, generateBehaviorParams } from './humanlike.js';
 import { search as legacySearch, CaptchaError, logDebug } from './search.js';
 import { canonicalUrl } from './linkDiscovery.js';
+import { boundSummaryLinks, compactSearchMeta, preferSearchSnippet } from './metadataBudget.js';
 import { scholarSearch, ScholarRateLimitError, } from './scholar.js';
 import { SearchApiClient, SearchApiConfigError, SearchApiError, } from './searchApi.js';
 import { formatToolResponse, toErrorInfo } from './response.js';
@@ -183,6 +184,7 @@ async function runSearchTool(input, deps, options = {}) {
     const cached = await deps.cache.get('search', cacheKey);
     if (cached) {
         deps.tel.record('cache.hit', { tool: 'search', namespace: 'search' }).catch(() => { });
+        options.progress?.seed(0, Array.isArray(cached.results) ? cached.results : []);
         return formatToolResponse({ query, results: cached.results, elapsed_ms: Date.now() - t0 }, undefined, { ...cached.meta, provider: cached.meta.provider ?? 'browser', cache: 'hit' });
     }
     deps.tel.record('cache.miss', { tool: 'search', namespace: 'search' }).catch(() => { });
@@ -203,6 +205,7 @@ async function runSearchTool(input, deps, options = {}) {
                 locale: deps.config.locale,
                 healing: deps.healing,
                 pages,
+                onProgress: options.progress ? (event) => options.progress.handle(event) : undefined,
             })
             : await executeSeqWithCascade(deps, async (ctx) => {
                 const page = (await ctx.pages())[0] ?? (await ctx.newPage());
@@ -213,6 +216,8 @@ async function runSearchTool(input, deps, options = {}) {
                     healing: deps.healing,
                     humanlike,
                     pages,
+                    progressQueryIndex: 0,
+                    onProgress: options.progress ? (event) => options.progress.handle(event) : undefined,
                 });
                 await humanlike?.simulateBrowsing(page, []).catch(() => { });
                 // [search-timing] Split the tool call into the limiter wait, browser
@@ -490,20 +495,67 @@ async function runSearchParallelTool(input, deps, options = {}) {
     const configError = providerConfigError(mode, deps);
     if (configError)
         return configError;
+    // [per-query-cache] Parallel groups share the same raw search cache as
+    // single search. Look every query up before touching the limiter or browser,
+    // then fetch and persist only the misses under their own provider keys.
+    const cacheKeys = queries.map(query => providerCacheKey(deps, query, limit, mode, pages));
+    const cachedEntries = await Promise.all(cacheKeys.map(key => deps.cache.get('search', key)));
+    const mergedRows = new Array(queries.length);
+    const misses = [];
+    let cacheHits = 0;
+    for (let i = 0; i < queries.length; i++) {
+        const entry = cachedEntries[i];
+        if (entry && Array.isArray(entry.results) && entry.results.length > 0) {
+            mergedRows[i] = cachedParallelRow(entry, queries[i]);
+            cacheHits++;
+        }
+        else {
+            misses.push(i);
+        }
+    }
+    const cacheStats = { hits: cacheHits, misses: misses.length };
+    const progress = options.progress;
+    if (progress) {
+        // Native and pooled workers number the uncached queries from zero;
+        // map those local indexes back to the caller's original groups.
+        progress.bindMisses(misses);
+        for (const index of Array.from({ length: queries.length }, (_, i) => i)) {
+            if (cachedEntries[index] && Array.isArray(cachedEntries[index].results) && cachedEntries[index].results.length > 0)
+                progress.seed(index, cachedParallelRow(cachedEntries[index], queries[index]).results);
+        }
+    }
+    if (cacheHits)
+        deps.tel.record('cache.hit', { tool: 'search_parallel', namespace: 'search', hits: cacheHits }).catch(() => { });
+    if (misses.length)
+        deps.tel.record('cache.miss', { tool: 'search_parallel', namespace: 'search', misses: misses.length }).catch(() => { });
+    const missedQueries = misses.map(index => queries[index]);
+    const mergeMissRows = (rows) => {
+        misses.forEach((queryIndex, rowIndex) => {
+            mergedRows[queryIndex] = rows[rowIndex];
+        });
+        return mergedRows;
+    };
+    const persistMissRows = async (rows) => {
+        for (let i = 0; i < rows.length; i++)
+            await cacheParallelRow(cacheKeys[misses[i]], rows[i], deps);
+    };
     if (mode === 'searchapi' || options.browserUnavailable || (mode === 'fallback' && deps.config.cloudMode)) {
         try {
             const fallbackReason = options.browserUnavailable
                 ? 'PROFILE_MISSING'
                 : mode === 'fallback' && deps.config.cloudMode ? 'CLOUD_MODE' : undefined;
-            const results = await runSearchApiParallel(queries, limit, deps, fallbackReason);
-            return parallelResponse(results, t0, deps, 'searchapi');
+            const missRows = missedQueries.length
+                ? await runSearchApiParallel(missedQueries, limit, deps, fallbackReason) : [];
+            await persistMissRows(missRows);
+            const results = mergeMissRows(missRows);
+            return parallelResponse(results, t0, deps, overallProvider(results, 'searchapi'), cacheStats);
         }
         catch (e) {
             recordToolError(deps, 'search_parallel', e);
             return searchApiErrorResponse(e) ?? handleError(e, deps);
         }
     }
-    if (deps.config.cloudMode) {
+    if (deps.config.cloudMode && misses.length) {
         return formatToolResponse(null, {
             code: 'INTERNAL',
             message: 'search_parallel disabled in cloud mode (worker pool incompatible). Use search instead.',
@@ -511,43 +563,50 @@ async function runSearchParallelTool(input, deps, options = {}) {
         });
     }
     try {
-        for (let i = 0; i < queries.length; i++)
+        for (let i = 0; i < missedQueries.length; i++)
             await deps.limiter.acquire();
-        const results = deps.nativeBrowser
-            ? await runNativeParallel(queries, limit, deps, pages)
+        let missRows = missedQueries.length === 0 ? [] : deps.nativeBrowser
+            ? await runNativeParallel(missedQueries, limit, deps, pages, progress)
             : await executePoolWithCascade(deps, async (pool) => {
-                return await pool.runMany(queries, limit, {
+                return await pool.runMany(missedQueries, limit, {
                     locale: deps.config.locale,
                     healing: deps.healing,
                     humanlike: makeHumanlike(deps),
                     pages,
+                    onProgress: progress ? (event) => progress.handle(event) : undefined,
                 });
             }, queries[0]);
+        missRows = missRows.map((row) => ({ ...row, provider: 'browser' }));
         if (mode === 'fallback') {
-            const fallbackRows = results.filter((row) => row.error || row.degraded_reasons?.length);
+            const fallbackRows = missRows.filter((row) => row.error || row.degraded_reasons?.length);
             if (fallbackRows.length) {
                 const apiRows = (await Promise.all(fallbackRows.map((row) => runSearchApiParallel([row.query], limit, deps, row.degraded_reasons?.length ? 'PARSER_STALE' : 'BROWSER_ERROR')))).flat();
                 const replacements = new Map(apiRows.map((row) => [row.query, row]));
-                const merged = results.map((row) => {
+                missRows = missRows.map((row) => {
                     const replacement = replacements.get(row.query);
                     return replacement && !replacement.error ? replacement : {
                         ...row, provider: 'browser',
                         ...(replacement?.error ? { degraded_reasons: [...(row.degraded_reasons ?? []), 'fallback_failed'] } : {}),
                     };
                 });
-                const provider = merged.every((row) => row.provider === 'searchapi') ? 'searchapi' : 'mixed';
-                return parallelResponse(merged, t0, deps, provider);
             }
         }
-        return parallelResponse(results.map((row) => ({ ...row, provider: 'browser' })), t0, deps, 'browser');
+        // Persist raw per-query results before cross-query dedupe adds
+        // duplicate_of/evidence_ref markers to the returned rows.
+        await persistMissRows(missRows);
+        const results = mergeMissRows(missRows);
+        return parallelResponse(results, t0, deps, overallProvider(results, 'browser'), cacheStats);
     }
     catch (e) {
         recordToolError(deps, 'search_parallel', e);
         if (mode === 'fallback') {
             try {
                 const reason = toErrorInfo(e, { cloudMode: deps.config.cloudMode }).code;
-                const results = await runSearchApiParallel(queries, limit, deps, reason);
-                return parallelResponse(results, t0, deps, 'searchapi');
+                const missRows = missedQueries.length
+                    ? await runSearchApiParallel(missedQueries, limit, deps, reason) : [];
+                await persistMissRows(missRows);
+                const results = mergeMissRows(missRows);
+                return parallelResponse(results, t0, deps, overallProvider(results, 'searchapi'), cacheStats);
             }
             catch (apiError) {
                 recordToolError(deps, 'search_parallel', apiError);
@@ -557,11 +616,49 @@ async function runSearchParallelTool(input, deps, options = {}) {
         return rateLimitResponse(e) ?? handleError(e, deps);
     }
 }
-async function runNativeParallel(queries, limit, deps, pages = 1) {
+function cachedParallelRow(entry, query) {
+    const meta = asObject(entry.meta);
+    return {
+        query,
+        results: entry.results,
+        provider: typeof meta.provider === 'string' ? meta.provider : 'browser',
+        ...(Number.isFinite(meta.dropped) ? { dropped: meta.dropped } : {}),
+        ...(Array.isArray(meta.dropped_reasons) ? { dropped_reasons: meta.dropped_reasons } : {}),
+        ...(Array.isArray(meta.degraded_reasons) ? { degraded_reasons: meta.degraded_reasons } : {}),
+        ...(typeof meta.fallback_reason === 'string' ? { fallback_reason: meta.fallback_reason } : {}),
+    };
+}
+function overallProvider(rows, fallback) {
+    const providers = new Set(rows.map(row => row?.provider ?? fallback));
+    return providers.size === 1 ? [...providers][0] : 'mixed';
+}
+async function cacheParallelRow(key, row, deps) {
+    if (!row || row.error || !Array.isArray(row.results) || row.results.length === 0)
+        return;
+    const provider = row.provider ?? 'browser';
+    const meta = provider === 'searchapi'
+        ? providerMeta('searchapi-google-v1', row.fallback_reason)
+        : {
+            strategy: deps.nativeBrowser ? 'native-chrome-v1' : 'legacy-v0.4',
+            provider: 'browser',
+            browser_engine: deps.nativeBrowser ? 'native' : 'playwright',
+            ...(!deps.nativeBrowser ? { stealth_mode: deps.cascade.mode } : {}),
+            ...(Number.isFinite(row.dropped) ? { dropped: row.dropped } : {}),
+            ...(Array.isArray(row.dropped_reasons) ? { dropped_reasons: row.dropped_reasons } : {}),
+        };
+    if (Array.isArray(row.degraded_reasons) && row.degraded_reasons.length)
+        meta.degraded_reasons = row.degraded_reasons;
+    const ttl = Array.isArray(row.degraded_reasons) && row.degraded_reasons.length > 0
+        ? Math.min(deps.config.cacheTtlSearchMs, 300_000)
+        : deps.config.cacheTtlSearchMs;
+    await deps.cache.set('search', key, { results: row.results, meta }, ttl);
+}
+async function runNativeParallel(queries, limit, deps, pages = 1, progress) {
     const rows = await deps.nativeBrowser.searchMany(queries, limit, {
         locale: deps.config.locale,
         healing: deps.healing,
         pages,
+        onProgress: progress ? (event) => progress.handle(event) : undefined,
     });
     return rows.map(({ query, outcome, error }) => outcome ? {
         query,
@@ -590,7 +687,7 @@ async function runSearchApiParallel(queries, limit, deps, fallbackReason) {
         }
     }));
 }
-function parallelResponse(results, t0, deps, provider) {
+function parallelResponse(results, t0, deps, provider, cacheStats) {
     const elapsed = Date.now() - t0;
     // [cross-query-dedupe] The same page often ranks for several independent
     // queries. Mark the repeat instead of dropping it, so every group keeps the
@@ -620,11 +717,13 @@ function parallelResponse(results, t0, deps, provider) {
             stealthMode: deps.cascade.mode,
         }).catch(() => { });
     }
+    const cache = !cacheStats || cacheStats.hits === 0 ? 'miss' : cacheStats.misses === 0 ? 'hit' : 'mixed';
     return formatToolResponse({ results, elapsed_ms: elapsed }, undefined, {
         provider,
         browser_engine: deps.nativeBrowser ? 'native' : 'playwright',
         ...(!deps.nativeBrowser ? { stealth_mode: deps.cascade.mode } : {}),
-        cache: 'miss',
+        cache,
+        ...(cacheStats?.hits ? { cache_hits: cacheStats.hits, cache_misses: cacheStats.misses } : {}),
         ...(duplicates ? { duplicate_results: duplicates } : {}),
     });
 }
@@ -790,6 +889,16 @@ function extractionSettings(input, deps, scope) {
         : responseMaxChars;
     return { mode, limit, extractMaxChars };
 }
+function mergeExtractionPatch(row, patch) {
+    const original = typeof row.description === 'string' ? row.description : '';
+    const merged = { ...row, ...patch };
+    // Keep the query-selected Google snippet privately through shaping so a
+    // generic extracted meta description can be compared with it. Shapers
+    // remove this field from the returned row.
+    if (patch.extraction_quality === 'meta_abstract' && original.trim() && typeof row.search_snippet !== 'string')
+        merged.search_snippet = original;
+    return merged;
+}
 export async function applySearchExtraction(result, input, deps) {
     const settings = extractionSettings(input, deps, 'search');
     if (settings.mode === 'none' || result.isError || !result.structuredContent)
@@ -802,7 +911,7 @@ export async function applySearchExtraction(result, input, deps) {
     const extracted = await extractUrls(urls.selected, settings.limit, urls.remaining, settings.mode, settings.extractMaxChars, deps);
     const results = rows.map((row) => typeof row.url === 'string'
         && extracted.patches.has(extractionUrlKey(row.url))
-        ? { ...row, ...extracted.patches.get(extractionUrlKey(row.url)) }
+        ? mergeExtractionPatch(row, extracted.patches.get(extractionUrlKey(row.url)))
         : row);
     const elapsed = Number(result.structuredContent.elapsed_ms ?? 0) + Date.now() - started;
     return withExtraction(result, results, extracted.summary, elapsed);
@@ -835,14 +944,14 @@ export async function applyParallelSearchExtraction(result, input, deps) {
         ...group,
         results: group.results.map((row) => typeof row.url === 'string'
             && extracted.patches.has(extractionUrlKey(row.url))
-            ? { ...row, ...extracted.patches.get(extractionUrlKey(row.url)) }
+            ? mergeExtractionPatch(row, extracted.patches.get(extractionUrlKey(row.url)))
             : row),
     }));
     const elapsed = Number(result.structuredContent.elapsed_ms ?? 0) + Date.now() - started;
     return withExtraction(result, results, extracted.summary, elapsed);
 }
 function shapeRowContent(row, maxChars, query = '', excluded = [], mode = 'balanced') {
-    const { document_catalog: catalog, ...source } = row;
+    const { document_catalog: catalog, search_snippet: _searchSnippet, ...source } = row;
     const bounded = catalog ? boundDocumentCatalog(catalog, maxChars) : undefined;
     const catalogTruncated = Boolean(catalog && (!bounded || bounded.details_truncated));
     const catalogFields = bounded ? { document_catalog: bounded } : {};
@@ -875,23 +984,41 @@ function shapeRowContent(row, maxChars, query = '', excluded = [], mode = 'balan
     };
 }
 function shapeSearchResultRow(value, contentMaxChars, rowTextBudget, query, responseContent, evidenceMode) {
-    const { document_catalog: _catalog, ...row } = asObject(value);
+    const original = asObject(value);
+    const row = responseContent === 'summary' ? boundSummaryLinks(original, query) : original;
+    const { document_catalog: _catalog, search_snippet: _searchSnippet, ...metadataSource } = row;
+    const visibleRow = responseContent === 'summary' ? metadataSource : row;
     const description = typeof row.description === 'string' ? row.description : '';
     const content = typeof row.content === 'string' ? row.content : '';
     if (responseContent === 'summary') {
-        const raw = cleanCapturedText(content || description);
+        let raw = cleanCapturedText(content || description);
+        let summarySource;
+        if (preferSearchSnippet(query, row.search_snippet, raw, row.extraction_quality)) {
+            raw = cleanCapturedText(row.search_snippet);
+            summarySource = 'search_snippet';
+        }
         const referenceBudget = readDocumentSourceMap(row.source_map, raw)
             ? Math.min(300, Math.floor(rowTextBudget / 4)) : 0;
         const selected = selectDocumentEvidence(raw, query, Math.min(contentMaxChars, rowTextBudget) - referenceBudget, [], evidenceMode, row.source_map);
-        const { content: _content, excerpt: _excerpt, captured_at: _at, body_expires_at: _expires, evidence_spans: _spans, evidence_ranges: _ranges, source_map: map, source_refs: _refs, ...metadata } = row;
+        const { content: _content, excerpt: _excerpt, captured_at: _at, body_expires_at: _expires,
+            captured_hash: _hash, captured_length: _capturedLength, evidence_spans: _spans,
+            evidence_ranges: _ranges, source_map: map, source_refs: _refs, ...metadata } = visibleRow;
+        // Summary rows already identify reusable captures by body_handle and
+        // verbatim source URLs. Hashes, byte ranges and equal canonical URLs are
+        // verification/debugging metadata; explicit full responses keep them.
+        delete metadata.captured_hash;
+        delete metadata.captured_length;
+        delete metadata.evidence_ranges;
+        if (metadata.canonical_url === metadata.url)
+            delete metadata.canonical_url;
         const refs = referenceBudget ? documentSourceRefs(map, raw, selected.spans, referenceBudget) : undefined;
         if (metadata.length === selected.captured_length)
             delete metadata.length;
         if (metadata.source_length === selected.captured_length)
             delete metadata.source_length;
         return { row: { ...metadata, title: String(row.title ?? '').slice(0, 300), url: String(row.url ?? '').slice(0, 2048),
-                description: selected.text, captured_hash: selected.captured_hash,
-                captured_length: selected.captured_length, evidence_ranges: selected.spans.map(s => [s.start, s.end]),
+                description: selected.text,
+                ...(summarySource ? { summary_source: summarySource } : {}),
                 ...(refs ? { source_refs: refs } : {}),
                 ...(selected.truncated || row.truncated ? { truncated: true } : {}),
             }, truncated: selected.truncated };
@@ -938,7 +1065,10 @@ export function shapeExtractionResponse(result, input, defaultResponse) {
     let responseTruncated = false;
     const excluded = [...input.exclude_spans ?? [], ...(input.exclude_ranges ?? []).map(([start, end]) => ({ start, end }))];
     const shape = (row) => {
-        const shaped = shapeRowContent(asObject(row), responseMax, input.query, excluded, evidenceMode);
+        const source = asObject(row);
+        const shaped = shapeRowContent(
+            responseContent === 'summary' ? boundSummaryLinks(source, input.query ?? '') : source,
+            responseMax, input.query, excluded, evidenceMode);
         responseTruncated ||= shaped.truncated;
         return shaped.row;
     };
@@ -964,7 +1094,7 @@ export function shapeExtractionResponse(result, input, defaultResponse) {
             if (responseContent === 'summary') {
                 const key = `${shaped.row.url}\0${shaped.row.captured_hash}\0${shaped.row.description}`;
                 const reference = seen.get(key), text = String(shaped.row.description ?? '');
-                if (reference && Buffer.byteLength(text) > Buffer.byteLength(reference) + 96) {
+                if (reference) {
                     duplicateChars += text.length;
                     const { evidence_ranges: _ranges, ...metadata } = shaped.row;
                     return { ...metadata, description: '', evidence_ref: reference };
@@ -1010,7 +1140,7 @@ export function shapeExtractionResponse(result, input, defaultResponse) {
     const extraction = asObject(meta.extraction);
     return formatToolResponse({
         ...shapedData,
-        meta: {
+        meta: compactSearchMeta({
             ...meta,
             ...(Object.keys(extraction).length ? {
                 extraction: {
@@ -1023,7 +1153,7 @@ export function shapeExtractionResponse(result, input, defaultResponse) {
                     truncated: extraction.truncated === true || responseTruncated,
                 },
             } : {}),
-        },
+        }),
     });
 }
 export function shapeScholarResponse(result) {

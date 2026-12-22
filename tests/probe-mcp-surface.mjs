@@ -48,7 +48,9 @@ const check = (name, ok, detail = '') => {
 try {
   await client.connect(transport)
   const instructions = client.getInstructions() ?? ''
-  check('initialize returns research instructions', instructions.length > 1000, `${instructions.length} chars`)
+  check('initialize returns compact search instructions', instructions.length > 1000 && instructions.length <= 1400, `${instructions.length} chars`)
+  check('default instructions omit inactive research tools',
+    !/project_memory|Auto Ontology|ontology_terms/.test(instructions))
   for (const [label, needle] of [
     ['Google-only policy', /one live provider only: Google|Google only|only Google/i],
     ['depth planning', /pages|crawl deeper|SERP page/i],
@@ -85,13 +87,80 @@ try {
     resultSchema.includes('outbound_links') && resultSchema.includes('outbound_link_counts'))
   const extractSchema = JSON.stringify(byName.get('extract')?.outputSchema ?? {})
   check('extract output schema describes link fields', extractSchema.includes('outbound_links'))
+  check('output schemas declare bounded-link disclosure + snippet fallback',
+    resultSchema.includes('outbound_links_omitted') && resultSchema.includes('summary_source')
+    && extractSchema.includes('outbound_links_omitted') && extractSchema.includes('summary_source'))
+  check('extract defaults to the bounded summary response',
+    byName.get('extract').inputSchema.properties.response_content.default === 'summary')
 
   const descriptions = Object.fromEntries(tools.map(tool => [tool.name, tool.description ?? '']))
+  // Policy prose lives once in server instructions. Each description starts
+  // with a self-contained purpose line (the on-demand catalog shows only that
+  // line, capped at 160 chars) and stays compact enough for eager clients.
   for (const tool of ['search', 'search_parallel', 'extract']) {
-    check(`${tool} description carries the research policy`,
-      /Research policy/i.test(descriptions[tool]) && descriptions[tool].length > 1200,
-      `${descriptions[tool].length} chars`)
+    const firstLine = descriptions[tool].split('\n')[0]
+    const purpose = {
+      search: /^Search Google for ranked/,
+      search_parallel: /^Run 2-12 independent Google searches concurrently/,
+      extract: /^Read a known public URL/,
+    }[tool]
+    check(`${tool} description has a concise catalog purpose`,
+      purpose.test(firstLine) && firstLine.length <= 100
+      && descriptions[tool].length >= 300 && descriptions[tool].length <= 1200,
+      `${descriptions[tool].length} chars; first line ${firstLine.length}`)
   }
+  check('inactive research broker prose stays out of default descriptions',
+    ['search', 'search_parallel', 'extract', 'scholar_search'].every(tool =>
+      !/Auto Ontology|Tree-sitter|ontology_terms|project_memory/.test(descriptions[tool])))
+  const catalogLines = Object.entries(descriptions).map(([tool, description]) =>
+    description.trim().split('\n')[0].replaceAll(/\s+/g, ' ').trim())
+  check('all six on-demand catalog purposes stay at most 100 chars',
+    catalogLines.length === 6 && catalogLines.every(line => line.length <= 100),
+    catalogLines.map(line => line.length).join(','))
+  check('on-demand catalog purpose text stays under 450 chars total',
+    catalogLines.reduce((total, line) => total + line.length, 0) <= 450,
+    `${catalogLines.reduce((total, line) => total + line.length, 0)} chars`)
+  const modelVisible = instructions.length + tools.reduce((total, tool) =>
+    total + (tool.description ?? '').length + JSON.stringify(tool.inputSchema ?? {}).length, 0)
+  check('default model-visible instructions + descriptions + input schemas stay compact',
+    modelVisible <= 13_000, `${modelVisible} chars (instructions ${instructions.length})`)
+  // DSH's token meter prices a tool header at ceil(JSON chars / 4) + 4. Price the
+  // same canonical entries and names the Harness registers, not just raw MCP text.
+  const denseTokens = text => Math.ceil(text.length / 4)
+  const canonicalEntries = tools.map(tool => ({
+    name: `mcp__search-search-search__${tool.name}`,
+    description: tool.description,
+    parameters: tool.inputSchema,
+  }))
+  const serverTokens = Math.ceil(JSON.stringify(canonicalEntries).length / 4) + 4
+  check('default server tool entries stay within 3000 DSH tokens',
+    serverTokens <= 3000, `${serverTokens} tokens`)
+  const sortedCatalogLines = [...tools].sort((a, b) => a.name < b.name ? -1 : 1).map(tool => {
+    const first = tool.description.trim().split('\n')[0].replaceAll(/\s+/g, ' ').trim()
+    const summary = first.length <= 160 ? first : first.slice(0, 157) + '...'
+    return `- ${tool.name}: ${summary}`
+  })
+  const catalog = [
+    '### On-demand tools from MCP server search-search-search',
+    'These tools are not in your tool list. Before calling one, load it with mcp__search-search-search__load_tools.',
+    sortedCatalogLines.join('\n'),
+  ].join('\n\n')
+  const loader = {
+    name: 'mcp__search-search-search__load_tools',
+    description: 'Add tools from MCP server search-search-search to your tool list. The system prompt lists them under "On-demand tools from MCP server search-search-search".',
+    parameters: {
+      type: 'object',
+      properties: { tools: { type: 'array', description: 'Tool names exactly as that list shows them.', items: { type: 'string' } } },
+      required: ['tools'],
+    },
+  }
+  const startupTokens = denseTokens(instructions) + denseTokens(catalog) + denseTokens(JSON.stringify(loader))
+  check('on-demand instructions + catalog + loader stay within 650 density tokens',
+    startupTokens <= 650, `${startupTokens} tokens (instructions ${denseTokens(instructions)}, catalog ${denseTokens(catalog)}, loader ${denseTokens(JSON.stringify(loader))})`)
+  check('description documents opt-in full links and summary fallback defaults',
+    /response_content=summary is the default/.test(descriptions.extract)
+    && /Explicit response_content=full returns up to max_chars/.test(descriptions.extract)
+    && /shared per query with search_parallel/.test(descriptions.search))
 }
 finally {
   await client.close()

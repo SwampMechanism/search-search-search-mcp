@@ -14,12 +14,16 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import Schema from '@deepseek-ai/schemastery'
+import { BackgroundDelivery } from './background-delivery.js'
 
 const packageRoot = path.dirname(fileURLToPath(import.meta.url))
 const cliPath = path.join(packageRoot, 'third_party', 'search-engine', 'build', 'cli.js')
 
 export const name = 'search-search-search-mcp'
-export const inject = ['mcpManager']
+// `agents` is the Host registry used by BackgroundDelivery to wake the live
+// session. Declaring it is required: Cordis only exposes injected services on
+// the plugin context, even though `ctx.on('tools/result')` works without it.
+export const inject = ['mcpManager', 'agents']
 
 const DEFAULT_PROFILE_ROOT = path.join(os.homedir(), '.dsh', 'search-search-search-profile')
 
@@ -61,6 +65,13 @@ export const DEFAULTS = Object.freeze({
   verifyWaitMs: 45_000,
   siteChallengeMs: 30_000,
 
+  // DSH exposes only a catalog stub until the agent loads a tool. This keeps
+  // the MCP schemas out of every system prompt; standalone MCP clients stay
+  // eager and receive the compacted definitions directly.
+  toolLoading: 'on-demand',
+  // Wake the originating agent when a progressive Google search finishes.
+  // The MCP server still exposes durable jobs for manual collection when off.
+  backgroundDelivery: true,
   command: 'node',
   startupTimeoutMs: 30_000,
   toolCallTimeoutMs: 320_000,
@@ -115,6 +126,8 @@ export const Config = Schema.object({
   verifyWaitMs: field(DEFAULTS.verifyWaitMs),
   siteChallengeMs: field(DEFAULTS.siteChallengeMs),
 
+  toolLoading: Schema.union(['eager', 'on-demand']).default(DEFAULTS.toolLoading).volatile(),
+  backgroundDelivery: field(DEFAULTS.backgroundDelivery),
   command: field(DEFAULTS.command),
   startupTimeoutMs: field(DEFAULTS.startupTimeoutMs),
   toolCallTimeoutMs: field(DEFAULTS.toolCallTimeoutMs),
@@ -155,6 +168,10 @@ export function buildMcpEnv(config) {
     SURF_TELEMETRY: 'false',
   }
   Object.assign(env, cfg.env)
+  // The MCP server creates progressive jobs under its cache root. Pin one
+  // absolute directory shared with this Host plugin's automatic delivery.
+  const cacheRoot = env.SURF_CACHE_ROOT || path.join(env.SURF_PROFILE_ROOT, 'cache')
+  env.SURF_BACKGROUND_JOBS_DIR = path.resolve(packageRoot, env.SURF_BACKGROUND_JOBS_DIR || path.join(cacheRoot, 'background-jobs'))
 
   const put = (key, value, atDefault) => {
     if (!atDefault || env[key] === undefined) env[key] = value
@@ -293,6 +310,7 @@ export function apply(ctx, config = {}) {
       env,
       startupTimeoutMs: cfg.startupTimeoutMs,
       toolCallTimeoutMs: cfg.toolCallTimeoutMs,
+      toolLoading: cfg.toolLoading,
     }
     const nextFingerprint = JSON.stringify(launch)
     if (nextFingerprint === fingerprint) return false
@@ -349,6 +367,14 @@ export function apply(ctx, config = {}) {
       dispose?.()
     }
   }, 'search-search-search-mcp: live MCP server registration')
+
+  ctx.effect(() => {
+    const delivery = new BackgroundDelivery(ctx, {
+      resolveDir: () => buildMcpEnv(readConfig(config)).SURF_BACKGROUND_JOBS_DIR,
+      isEnabled: () => readConfig(config).backgroundDelivery !== false,
+    })
+    return delivery.start()
+  }, 'search-search-search-mcp: background result delivery')
 
   announceBundleRefresh(ctx)
 }
